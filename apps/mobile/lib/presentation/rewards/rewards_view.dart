@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
-import '../../core/widgets/state_message.dart';
-import '../../core/widgets/app_toast.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/brand_surfaces.dart';
 import '../../core/theme/app_palette.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_page.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/state_message.dart';
 import '../../domain/entities/reward.dart';
 import '../common/confirm_local.dart';
 import '../common/local_state.dart';
@@ -72,7 +73,10 @@ class _RewardsBody extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       'Tu saldo',
-                      style: TextStyle(color: p.onBrandStrong, fontSize: 14),
+                      style: TextStyle(
+                        color: p.onBrandStrong.withValues(alpha: 0.88),
+                        fontSize: 14,
+                      ),
                     ),
                   ],
                 ),
@@ -86,39 +90,55 @@ class _RewardsBody extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         if (vm.busy)
-          const LinearProgressIndicator(
-            semanticsLabel: 'Procesando canje local',
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.md),
+            child: LinearProgressIndicator(
+              semanticsLabel: 'Procesando canje local',
+            ),
           ),
         if (!vm.ready && !vm.busy)
-          OutlinedButton.icon(
-            onPressed: vm.restore,
-            icon: const WebIcon(Icons.refresh_rounded),
-            label: const Text('Recuperar confirmación'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: OutlinedButton.icon(
+              onPressed: vm.restore,
+              icon: const WebIcon(Icons.refresh_rounded),
+              label: const Text('Recuperar confirmación'),
+            ),
           ),
         if (vm.pending != null) ...[
-          FilledButton.icon(
-            onPressed: vm.busy ? null : () => vm.redeem(vm.pending!.rewardId),
-            icon: const WebIcon(Icons.replay_rounded),
-            label: const Text('Reintentar canje pendiente'),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: vm.busy
+                      ? null
+                      : () => vm.redeem(vm.pending!.rewardId),
+                  icon: const WebIcon(Icons.replay_rounded),
+                  label: const Text('Reintentar canje pendiente'),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                TextButton(
+                  onPressed: vm.busy
+                      ? null
+                      : () async {
+                          if (await confirmLocal(
+                            context,
+                            'Cerrar confirmación pendiente',
+                            'Revisa el historial: un canje ya guardado no se cancela al cerrar esta confirmación.',
+                            'Cerrar confirmación',
+                          )) {
+                            await vm.dismissPending();
+                          }
+                        },
+                  child: const Text('Cerrar confirmación pendiente'),
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: vm.busy
-                ? null
-                : () async {
-                    if (await confirmLocal(
-                      context,
-                      'Cerrar confirmación pendiente',
-                      'Revisa el historial: un canje ya guardado no se cancela al cerrar esta confirmación.',
-                      'Cerrar confirmación',
-                    )) {
-                      await vm.dismissPending();
-                    }
-                  },
-            child: const Text('Cerrar confirmación pendiente'),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
         ],
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -126,7 +146,7 @@ class _RewardsBody extends StatelessWidget {
             children: [
               for (final c in [null, ...RewardCategory.values])
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
                   child: ChoiceChip(
                     label: Text(categoryLabel(c)),
                     selected: vm.category == c,
@@ -143,98 +163,108 @@ class _RewardsBody extends StatelessWidget {
             builder: (_) => Column(
               children: [
                 if (vm.filtered.isEmpty)
-                  const StateMessage(
-                    icon: Icons.card_giftcard_outlined,
-                    title: 'Sin recompensas en esta categoría',
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.md),
+                    child: StateMessage(
+                      icon: Icons.card_giftcard_outlined,
+                      title: 'Sin recompensas en esta categoría',
+                    ),
                   ),
-                for (final reward in vm.filtered)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 12,
-                            runSpacing: 12,
+                for (final reward in vm.filtered) ...[
+                  Builder(
+                    builder: (context) {
+                      final available =
+                          balance != null && balance >= reward.costPoints;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              IconBadge(
-                                icon: switch (reward.category) {
-                                  RewardCategory.photocopies =>
-                                    Icons.print_outlined,
-                                  RewardCategory.mobile =>
-                                    Icons.phone_android_outlined,
-                                  RewardCategory.cafeteria =>
-                                    Icons.local_cafe_outlined,
-                                },
-                                size: 48,
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  IconBadge(
+                                    icon: switch (reward.category) {
+                                      RewardCategory.photocopies =>
+                                        Icons.print_outlined,
+                                      RewardCategory.mobile =>
+                                        Icons.phone_android_outlined,
+                                      RewardCategory.cafeteria =>
+                                        Icons.local_cafe_outlined,
+                                    },
+                                    size: 46,
+                                  ),
+                                  StatusPill(
+                                    label: available
+                                        ? 'Disponible'
+                                        : 'Bloqueado',
+                                    icon: available
+                                        ? Icons.check
+                                        : Icons.lock_outline,
+                                    highlighted: available,
+                                  ),
+                                ],
                               ),
-                              StatusPill(
-                                label:
-                                    balance != null &&
-                                        balance >= reward.costPoints
-                                    ? 'Disponible'
-                                    : 'Bloqueado',
-                                icon:
-                                    balance != null &&
-                                        balance >= reward.costPoints
-                                    ? Icons.check
-                                    : Icons.lock_outline,
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                reward.title,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                '${reward.costPoints} pts',
+                                style: TextStyle(
+                                  fontFamily: 'Outfit',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 22,
+                                  color: p.brand,
+                                ),
+                              ),
+                              if (balance != null &&
+                                  balance < reward.costPoints) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Te faltan ${reward.costPoints - balance} puntos',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: p.textMuted,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.md),
+                              FilledButton(
+                                onPressed:
+                                    vm.busy ||
+                                        !vm.ready ||
+                                        vm.pending != null ||
+                                        overview.loading ||
+                                        overview.error != null ||
+                                        !available
+                                    ? null
+                                    : () async {
+                                        if (await confirmLocal(
+                                          context,
+                                          '¿Canjear recompensa?',
+                                          '${reward.title}: se descontarán ${reward.costPoints} puntos.',
+                                          'Confirmar canje',
+                                          icon: Icons.card_giftcard_outlined,
+                                        )) {
+                                          await vm.redeem(reward.id);
+                                        }
+                                      },
+                                child: const Text('Canjear'),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 20),
-                          Text(
-                            reward.title,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            '${reward.costPoints} pts',
-                            style: TextStyle(
-                              fontFamily: 'Outfit',
-                              fontWeight: FontWeight.w600,
-                              fontSize: 22,
-                              color: p.brand,
-                            ),
-                          ),
-                          if (balance != null && balance < reward.costPoints)
-                            Text(
-                              'Te faltan ${reward.costPoints - balance} puntos',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: p.textMuted,
-                              ),
-                            ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed:
-                                vm.busy ||
-                                    !vm.ready ||
-                                    vm.pending != null ||
-                                    overview.loading ||
-                                    overview.error != null ||
-                                    balance == null ||
-                                    balance < reward.costPoints
-                                ? null
-                                : () async {
-                                    if (await confirmLocal(
-                                      context,
-                                      '¿Canjear recompensa?',
-                                      '${reward.title}: se descontarán ${reward.costPoints} puntos.',
-                                      'Confirmar canje',
-                                    )) {
-                                      await vm.redeem(reward.id);
-                                    }
-                                  },
-                            child: const Text('Canjear'),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
+                ],
               ],
             ),
           ),
@@ -253,7 +283,7 @@ class _RewardsBody extends StatelessWidget {
                   ),
                 for (final r in history)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm + 4),
                     child: AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -268,6 +298,7 @@ class _RewardsBody extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: AppSpacing.sm),
                               StatusPill(
                                 label: r.isActive ? 'Activo' : 'Cancelado',
                                 icon: r.isActive
@@ -281,10 +312,10 @@ class _RewardsBody extends StatelessWidget {
                           Text(
                             '${r.costSnapshot} pts · '
                             '${RecordFormat.dateTime(context, r.createdAt)}',
-                            style: TextStyle(color: p.textMuted, fontSize: 14),
+                            style: TextStyle(color: p.textMuted, fontSize: 13),
                           ),
                           if (r.isActive) ...[
-                            const SizedBox(height: 12),
+                            const SizedBox(height: AppSpacing.sm + 4),
                             OutlinedButton(
                               onPressed: vm.busy
                                   ? null
@@ -294,6 +325,7 @@ class _RewardsBody extends StatelessWidget {
                                         '¿Cancelar canje?',
                                         '${r.titleSnapshot}: liberar ${r.costSnapshot} puntos una sola vez.',
                                         'Cancelar canje',
+                                        destructive: true,
                                       )) {
                                         await vm.cancel(r.id);
                                       }

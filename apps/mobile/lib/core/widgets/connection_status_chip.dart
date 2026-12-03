@@ -11,9 +11,9 @@ class ConnectionStatusChip extends StatelessWidget {
     final offline =
         context.watch<ConnectionViewModel?>()?.state == InternetState.offline;
     if (!offline) return const SizedBox.shrink();
-    return const Semantics(
+    return Semantics(
       liveRegion: true,
-      child: Chip(
+      child: const Chip(
         avatar: Icon(Icons.wifi_off_rounded, size: 16),
         label: Text('Sin conexión'),
       ),

@@ -8,6 +8,7 @@ import '../../app/routes.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/mascot.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/connection_status_chip.dart';
@@ -37,19 +38,22 @@ class WelcomeView extends StatelessWidget {
   }
 
   void _showPrivacy(BuildContext context) {
-    showDialog<void>(
+    showAppModalSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cómo cuidamos tus datos'),
-        content: const Text(
-          'Tus registros y preferencias se guardan en este dispositivo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+      builder: (sheetContext) => AppModalSheet(
+        title: 'Cómo cuidamos tus datos',
+        icon: Icons.shield_outlined,
+        footer: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: () => Navigator.of(sheetContext).pop(),
             child: const Text('Entendido'),
           ),
-        ],
+        ),
+        child: Text(
+          'Tus registros y preferencias se guardan solo en este dispositivo.',
+          style: Theme.of(sheetContext).textTheme.bodyLarge,
+        ),
       ),
     );
   }

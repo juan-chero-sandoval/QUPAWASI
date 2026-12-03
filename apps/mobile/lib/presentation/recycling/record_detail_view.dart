@@ -6,13 +6,15 @@ import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
 import '../../app/routes.dart';
-import '../../core/widgets/app_toast.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_page.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
 import '../../domain/entities/recycling_record.dart';
+import '../common/confirm_local.dart';
 import 'record_detail_view_model.dart';
 import 'record_format.dart';
 import 'record_note_dialog.dart';
@@ -49,26 +51,14 @@ class _RecordDetailBody extends StatelessWidget {
         '${RecordFormat.quantity(record.material, record.quantity)} en '
         '${viewModel.pointName(record.pointId)} '
         '(${record.earnedPoints} EcoPuntos)';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('¿Eliminar registro?'),
-        content: Text(
-          'Se borrará $summary de este dispositivo. No se puede deshacer.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmLocal(
+      context,
+      '¿Eliminar registro?',
+      'Se borrará $summary de este dispositivo. No se puede deshacer.',
+      'Eliminar',
+      destructive: true,
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
     final deleted = await viewModel.delete();
     if (!context.mounted) return;
     if (deleted) {
@@ -116,12 +106,10 @@ class _RecordDetailBody extends StatelessWidget {
                 context.go(AppRoutes.editRecord(record.id));
               } else {
                 viewModel.noteError = null;
-                await showDialog<void>(
-                  context: context,
-                  builder: (_) => RecordNoteDialog(
-                    viewModel: viewModel,
-                    initialNote: record.note,
-                  ),
+                await showRecordNoteModal(
+                  context,
+                  viewModel: viewModel,
+                  initialNote: record.note,
                 );
               }
             },
@@ -150,45 +138,97 @@ class _RecordDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final error = Theme.of(context).colorScheme.error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(
+        BrandSurface(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  IconBadge(icon: RecordFormat.materialIcon(record.material)),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: palette.onBrandStrong.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: ExcludeSemantics(
+                      child: WebIcon(
+                        RecordFormat.materialIcon(record.material),
+                        color: palette.accent,
+                        size: 22,
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
-                    child: Text(
-                      RecordFormat.quantity(record.material, record.quantity),
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          RecordFormat.quantity(
+                            record.material,
+                            record.quantity,
+                          ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(color: palette.onBrandStrong),
+                        ),
+                        Text(
+                          pointName,
+                          style: TextStyle(
+                            color: palette.onBrandStrong.withValues(
+                              alpha: 0.85,
+                            ),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.sm),
-              _Field(label: 'Punto', value: pointName),
-              _Field(label: 'EcoPuntos', value: '+${record.earnedPoints}'),
+              const SizedBox(height: AppSpacing.md),
+              StatusPill(
+                label: '+${record.earnedPoints} EcoPuntos',
+                icon: Icons.eco_outlined,
+                highlighted: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               _Field(
                 label: 'Fecha',
                 value: RecordFormat.dateTime(context, record.occurredAt),
               ),
+              const Divider(),
               _Field(
                 label: 'Nota',
                 value: record.note.isEmpty ? 'Sin nota' : record.note,
               ),
+              const Divider(),
               _Field(
                 label: 'Última edición',
                 value: RecordFormat.dateTime(context, record.updatedAt),
               ),
+              const Divider(),
               _Field(label: 'ID', value: record.id),
               if (record.depositId != null) ...[
+                const Divider(),
                 _Field(label: 'Recibo QR', value: record.depositId!),
+                const Divider(),
                 _Field(
                   label: 'Ubicación del depósito',
                   value: '${record.latitude}, ${record.longitude}',
@@ -205,7 +245,10 @@ class _RecordDetails extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(foregroundColor: error),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: error,
+            side: BorderSide(color: error),
+          ),
           onPressed: isDeleting ? null : onDelete,
           icon: isDeleting
               ? const SizedBox.square(
@@ -230,12 +273,13 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: TextStyle(color: palette.textMuted, fontSize: 12)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
         ],
       ),
     );

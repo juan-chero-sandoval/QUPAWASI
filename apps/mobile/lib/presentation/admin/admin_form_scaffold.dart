@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/state_message.dart';
@@ -19,7 +20,8 @@ import 'admin_form_view_model.dart';
 ///
 /// Gestiona estados (cargando, no encontrado, borrador ofrecido, edición),
 /// guarda el borrador al pasar a segundo plano o volver atrás, muestra los
-/// mensajes como toast y deja "Guardar" fijo abajo.
+/// mensajes como toast y deja "Guardar" fijo abajo. Admite presentación en
+/// hoja modal ([asModal]) o en pantalla completa por ruta profunda.
 class AdminFormScaffold extends StatefulWidget {
   const AdminFormScaffold({
     super.key,
@@ -29,6 +31,8 @@ class AdminFormScaffold extends StatefulWidget {
     required this.entityName,
     required this.onEditingStarted,
     required this.fields,
+    this.asModal = false,
+    this.icon = Icons.edit_outlined,
   });
 
   final AdminFormViewModel<Object> viewModel;
@@ -41,6 +45,8 @@ class AdminFormScaffold extends StatefulWidget {
   /// Copia los valores del ViewModel a los controladores de texto.
   final VoidCallback onEditingStarted;
   final List<Widget> Function(BuildContext context) fields;
+  final bool asModal;
+  final IconData icon;
 
   @override
   State<AdminFormScaffold> createState() => _AdminFormScaffoldState();
@@ -81,6 +87,10 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
   }
 
   void _close() {
+    if (widget.asModal) {
+      Navigator.of(context).maybePop();
+      return;
+    }
     if (context.canPop()) context.pop();
   }
 
@@ -95,6 +105,7 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
       '¿Eliminar $name?',
       'Se borrará de este dispositivo. No se puede deshacer.',
       'Eliminar',
+      destructive: true,
     )) {
       return;
     }
@@ -118,6 +129,86 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
     }
   }
 
+  Widget _buildBody(BuildContext context) {
+    final vm = _vm;
+    return switch (vm.status) {
+      AdminFormStatus.loading => const Padding(
+        padding: EdgeInsets.all(AppSpacing.xl),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      AdminFormStatus.loadError => StateMessage(
+        icon: Icons.error_outline,
+        title: 'No se pudo abrir',
+        actionLabel: 'Reintentar',
+        onAction: vm.load,
+      ),
+      AdminFormStatus.notFound => StateMessage(
+        icon: Icons.search_off,
+        title: 'No encontrado',
+        message: 'No existe un ${widget.entityName} con ese ID.',
+        actionLabel: 'Volver',
+        onAction: _close,
+      ),
+      AdminFormStatus.cleanupPending => StateMessage(
+        icon: Icons.check_circle_outline,
+        title: 'Datos guardados',
+        message: 'Falta limpiar el borrador. Reintentar no volverá a crear el elemento.',
+        actionLabel: 'Reintentar limpieza',
+        onAction: _save,
+      ),
+      AdminFormStatus.draftOffer => _DraftOffer(
+        savedAt: vm.offeredDraftAt,
+        onContinue: vm.continueDraft,
+        onDiscard: vm.discardDraft,
+      ),
+      AdminFormStatus.editing || AdminFormStatus.saving => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...widget.fields(context),
+          if (vm.isEditing) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: SwitchListTile(
+                title: const Text('Activo'),
+                value: vm.isActive,
+                onChanged: vm.isSaving ? null : vm.setActive,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                side: BorderSide(color: Theme.of(context).colorScheme.error),
+              ),
+              onPressed: vm.isSaving ? null : _delete,
+              icon: const WebIcon(Icons.delete_outline),
+              label: Text('Eliminar ${widget.entityName}'),
+            ),
+          ],
+        ],
+      ),
+    };
+  }
+
+  Widget? _buildSaveAction() {
+    final vm = _vm;
+    if (vm.status != AdminFormStatus.editing && !vm.isSaving) return null;
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: vm.isSaving ? null : _save,
+        icon: vm.isSaving
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const WebIcon(Icons.check_rounded),
+        label: const Text('Guardar'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = _vm;
@@ -131,82 +222,27 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
         isError: () => vm.messageIsError,
         child: ListenableBuilder(
           listenable: vm,
-          builder: (context, _) => AppPage(
-            title: vm.isEditing ? widget.editTitle : widget.newTitle,
-            showBack: true,
-            // Se evalúa en cada cambio del ViewModel (no con el estado inicial).
-            bottomAction: vm.status == AdminFormStatus.editing || vm.isSaving
-                ? FilledButton.icon(
-                    onPressed: vm.isSaving ? null : _save,
-                    icon: vm.isSaving
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const WebIcon(Icons.check_rounded),
-                    label: const Text('Guardar'),
-                  )
-                : null,
-            children: [
-              switch (vm.status) {
-                AdminFormStatus.loading => const Padding(
-                  padding: EdgeInsets.all(AppSpacing.xl),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                AdminFormStatus.loadError => StateMessage(
-                  icon: Icons.error_outline,
-                  title: 'No se pudo abrir',
-                  actionLabel: 'Reintentar',
-                  onAction: vm.load,
-                ),
-                AdminFormStatus.notFound => StateMessage(
-                  icon: Icons.search_off,
-                  title: 'No encontrado',
-                  message: 'No existe un ${widget.entityName} con ese ID.',
-                  actionLabel: 'Volver',
-                  onAction: _close,
-                ),
-                AdminFormStatus.cleanupPending => StateMessage(
-                  icon: Icons.check_circle_outline,
-                  title: 'Datos guardados',
-                  message: 'Falta limpiar el borrador. Reintentar no volverá a crear el elemento.',
-                  actionLabel: 'Reintentar limpieza',
-                  onAction: _save,
-                ),
-                AdminFormStatus.draftOffer => _DraftOffer(
-                  savedAt: vm.offeredDraftAt,
-                  onContinue: vm.continueDraft,
-                  onDiscard: vm.discardDraft,
-                ),
-                AdminFormStatus.editing || AdminFormStatus.saving => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...widget.fields(context),
-                    if (vm.isEditing) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      AppCard(
-                        padding: EdgeInsets.zero,
-                        child: SwitchListTile(
-                          title: const Text('Activo'),
-                          value: vm.isActive,
-                          onChanged: vm.isSaving ? null : vm.setActive,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                        onPressed: vm.isSaving ? null : _delete,
-                        icon: const WebIcon(Icons.delete_outline),
-                        label: Text('Eliminar ${widget.entityName}'),
-                      ),
-                    ],
-                  ],
-                ),
-              },
-            ],
-          ),
+          builder: (context, _) {
+            final title = vm.isEditing ? widget.editTitle : widget.newTitle;
+            final action = _buildSaveAction();
+            final body = _buildBody(context);
+            if (widget.asModal) {
+              return AppModalSheet(
+                title: title,
+                icon: widget.icon,
+                canClose: !vm.isSaving,
+                onClose: _close,
+                footer: action,
+                child: body,
+              );
+            }
+            return AppPage(
+              title: title,
+              showBack: true,
+              bottomAction: action,
+              children: [body],
+            );
+          },
         ),
       ),
     );

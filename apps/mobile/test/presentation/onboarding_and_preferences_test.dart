@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qupa_wasi/core/widgets/app_modal_sheet.dart';
 import 'package:qupa_wasi/core/widgets/connection_status_chip.dart';
 import 'package:qupa_wasi/presentation/home/home_view.dart';
 import 'package:qupa_wasi/presentation/onboarding/welcome_view.dart';
@@ -74,6 +75,6 @@ void main() {
     await tapVisible(tester, find.text('Guardar'));
 
     expect(find.textContaining('al menos 2 caracteres'), findsOneWidget);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(AppModalSheet), findsOneWidget);
   });
 }

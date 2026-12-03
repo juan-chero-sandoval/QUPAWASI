@@ -20,11 +20,12 @@ class _Repository extends SupabaseAccountRepository {
   @override
   Future<List<AccountRow>> activityPage(int offset) async {
     if (slowHistory case final pending?) return pending.future;
-    if (failHistory)
+    if (failHistory) {
       throw const PostgrestException(
         message: 'private SQL detail',
         code: '42703',
       );
+    }
     return [
       {'id': 'receipt'},
     ];

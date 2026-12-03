@@ -67,15 +67,14 @@ class _RecyclingBodyState extends State<_RecyclingBody> {
     final viewModel = context.watch<RecordListViewModel>();
     return AppPage(
       title: 'Reciclar',
+      bottomAction: FilledButton.icon(
+        onPressed: () => context.go(AppRoutes.newRecord()),
+        icon: const WebIcon(Icons.qr_code_scanner_rounded),
+        label: const Text('Nuevo registro'),
+      ),
       children: [
-        FilledButton.icon(
-          onPressed: () => context.go(AppRoutes.newRecord()),
-          icon: const WebIcon(Icons.qr_code_scanner_rounded),
-          label: const Text('Nuevo registro'),
-        ),
         if (viewModel.pendingDraft case final draft?
             when draft.recordId != null) ...[
-          const SizedBox(height: AppSpacing.md),
           _DraftBanner(
             draft: draft,
             onContinue: () => context.go(
@@ -85,8 +84,8 @@ class _RecyclingBodyState extends State<_RecyclingBody> {
             ),
             onDiscard: viewModel.discardPendingDraft,
           ),
+          const SizedBox(height: AppSpacing.md),
         ],
-        const SizedBox(height: AppSpacing.md),
         _FilterChips(selected: viewModel.material),
         const SectionHeader(title: 'Mis registros'),
         switch (viewModel.status) {
@@ -177,10 +176,11 @@ class _RecordTile extends StatelessWidget {
                   RecordFormat.quantity(record.material, record.quantity),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   '$pointName · '
                   '${RecordFormat.dateTime(context, record.occurredAt)}',
-                  style: TextStyle(color: palette.textMuted),
+                  style: TextStyle(color: palette.textMuted, fontSize: 13),
                 ),
               ],
             ),
@@ -217,7 +217,7 @@ class _DraftBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.notice,
         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-        border: Border.all(color: palette.accent),
+        border: Border.all(color: palette.brand.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,11 +229,12 @@ class _DraftBanner extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
+          const SizedBox(height: 2),
           Text(
             'Guardado el ${RecordFormat.dateTime(context, draft.updatedAt)}.',
-            style: TextStyle(color: palette.onNotice),
+            style: TextStyle(color: palette.onNotice, fontSize: 13),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.sm + 4),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,

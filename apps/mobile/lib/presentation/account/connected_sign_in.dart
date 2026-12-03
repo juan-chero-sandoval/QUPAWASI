@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_page.dart';
-
-import 'package:flutter_svg/flutter_svg.dart';
-
-import '../../domain/policies/institutional_account_policy.dart';
+import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/web_icon.dart';
 import '../../data/remote/supabase_account_repository.dart';
+import '../../domain/policies/institutional_account_policy.dart';
 
 class ConnectedSignIn extends StatefulWidget {
   const ConnectedSignIn({
@@ -57,54 +58,106 @@ class _ConnectedSignInState extends State<ConnectedSignIn> {
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-    title: 'Q’UPA WASI',
-    simulated: false,
-    children: [
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.md,
-          children: [
-            Center(
-              child: SvgPicture.asset(
-                'assets/branding/web-icon.svg',
-                width: 100,
-                height: 100,
-                semanticsLabel: 'QUPAWASI',
-              ),
-            ),
-            Text(
-              'Bienvenido a Q´UPA WASI',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const Text(
-              'Usa tu cuenta @${InstitutionalAccountPolicy.domain}.',
-              textAlign: TextAlign.center,
-            ),
-            FilledButton(
-              onPressed: _busy ? null : _google,
-              child: Text(_busy ? 'Redirigiendo…' : 'Continuar con Google'),
-            ),
-            if (_googleOpened)
-              Semantics(
-                liveRegion: true,
-                child: const Text(
-                  'Completa el acceso en el navegador y vuelve a la app.',
-                ),
-              ),
-            if ((_error ?? widget.authError) case final error?)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return AppPage(
+      title: 'Q’UPA WASI',
+      simulated: false,
+      bottomAction: FilledButton.icon(
+        onPressed: _busy ? null : _google,
+        icon: _busy
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const WebIcon(Icons.public, size: 20),
+        label: Text(_busy ? 'Redirigiendo…' : 'Continuar con Google'),
       ),
-    ],
-  );
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.md,
+            children: [
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [palette.iconBadge, palette.surface],
+                    ),
+                  ),
+                  child: SvgPicture.asset(
+                    'assets/branding/web-icon.svg',
+                    width: 88,
+                    height: 88,
+                    semanticsLabel: 'QUPAWASI',
+                  ),
+                ),
+              ),
+              Text(
+                'Bienvenido a Q´UPA WASI',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const Center(
+                child: StatusPill(
+                  label: 'Usa tu cuenta @${InstitutionalAccountPolicy.domain}.',
+                  icon: Icons.shield_outlined,
+                ),
+              ),
+              Text(
+                'Escanea los tachos del campus, acumula EcoPuntos y canjea recompensas.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.textMuted, fontSize: 14),
+              ),
+              if (_googleOpened)
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                    decoration: BoxDecoration(
+                      color: palette.notice,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Completa el acceso en el navegador y vuelve a la app.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: palette.onNotice,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              if ((_error ?? widget.authError) case final error?)
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      error,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: scheme.onErrorContainer,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

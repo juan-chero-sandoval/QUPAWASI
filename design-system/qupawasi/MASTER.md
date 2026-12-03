@@ -80,3 +80,16 @@ mantienen. Prohibido reintroducir alta manual nueva o botón Sugerencias.
 - Errores de campo siguen junto al campo; estados vacíos con icono, título y acción.
 - Texto mínimo: títulos, datos y acciones. Las explicaciones van en el chip, en
   tooltips o en diálogos de confirmación. [Entrega C03](../../docs/entregas/C03.md).
+
+## Modales y escáner QR inmersivo (C06)
+
+- **Escáner QR (`QrCameraView`)**: vista inmersiva a pantalla completa con fondo
+  oscuro, máscara semitransparente con recorte redondeado centrado, esquinas en
+  acento lima (`#C2EB63`), línea de escaneo desactivable con movimiento reducido,
+  barra superior flotante (volver y linterna) y guía inferior con reintento.
+- **Hojas modales (`AppModalSheet` / `showAppModalSheet`)**: contenedor estándar
+  para formularios y confirmaciones (alias, nota de depósito, importación JSON
+  de tachos, CRUD local y conectado de tachos/recompensas, confirmación de
+  depósito/canje). Respeta `viewInsets` del teclado, ancho máximo 600 dp,
+  encabezado con cierre 48×48 dp, scroll interno y pie fijo para la acción
+  principal. Rutas profundas `/admin/...` se conservan accesibles.

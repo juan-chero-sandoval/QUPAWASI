@@ -7,15 +7,20 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/state_message.dart';
 import '../../data/remote/supabase_account_repository.dart';
 import '../../domain/entities/app_preferences.dart';
-import '../../domain/entities/remote_catalog.dart';
 import '../../domain/entities/recycling_statistics.dart';
+import '../../domain/entities/remote_catalog.dart';
 import '../common/connection_view_model.dart';
+import '../common/user_avatar.dart';
 import '../home/widgets/points_summary_card.dart';
 import '../recycling/qr_camera_view.dart';
 import '../settings/app_settings_view_model.dart';
@@ -75,11 +80,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
       if (!mounted || raw == null) return;
       final capture = await _account.preview(raw, expectedPoint: pointId);
       if (!mounted) return;
-      final confirmed = await _confirm(
-        'Confirmar depósito',
-        '${capture['point_name']}\n${_items(capture['items'])}',
-        'Registrar',
-      );
+      final confirmed = await _confirmCapture(capture);
       if (!mounted || !confirmed) return;
       if (await _account.claim(capture) && mounted) {
         AppToast.success(context, 'Depósito registrado');
@@ -91,27 +92,113 @@ class _ConnectedPagesState extends State<ConnectedPages>
     }
   }
 
+  Future<bool> _confirmCapture(AccountRow capture) async =>
+      await showAppModalSheet<bool>(
+        context: context,
+        builder: (sheetContext) {
+          final palette = AppPalette.of(sheetContext);
+          final points = capture['points'];
+          return AppModalSheet(
+            title: 'Confirmar depósito',
+            subtitle: 'Verifica el recibo antes de acreditar',
+            icon: Icons.qr_code_scanner_rounded,
+            footer: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext, false),
+                    child: const Text('Volver'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    icon: const WebIcon(Icons.check_rounded),
+                    label: const Text('Registrar'),
+                  ),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${capture['point_name'] ?? 'Tacho UNP'}',
+                        style: Theme.of(sheetContext).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        _items(capture['items']),
+                        style: TextStyle(color: palette.textMuted),
+                      ),
+                      if (points is int && points > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        StatusPill(
+                          label: '+$points EcoPuntos',
+                          icon: Icons.eco_outlined,
+                          highlighted: true,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ) ??
+      false;
+
   Future<bool> _confirm(
     String title,
     String description,
-    String action,
-  ) async =>
-      await showDialog<bool>(
+    String action, {
+    IconData icon = Icons.info_outline,
+    bool destructive = false,
+  }) async =>
+      await showAppModalSheet<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text(title),
-          content: Text(description),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Volver'),
+        builder: (sheetContext) {
+          final scheme = Theme.of(sheetContext).colorScheme;
+          return AppModalSheet(
+            title: title,
+            icon: destructive ? Icons.warning_amber_rounded : icon,
+            footer: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext, false),
+                    child: const Text('Volver'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton(
+                    style: destructive
+                        ? FilledButton.styleFrom(
+                            backgroundColor: scheme.error,
+                            foregroundColor: scheme.onError,
+                          )
+                        : null,
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    child: Text(action),
+                  ),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(action),
+            child: Text(
+              description,
+              style: Theme.of(sheetContext).textTheme.bodyLarge,
             ),
-          ],
-        ),
+          );
+        },
       ) ??
       false;
 
@@ -121,56 +208,97 @@ class _ConnectedPagesState extends State<ConnectedPages>
           'Canjear recompensa',
           '${reward['title']} · ${reward['cost']} EcoPuntos',
           'Canjear',
+          icon: Icons.card_giftcard_outlined,
         )) {
       return;
     }
     if (!mounted) return;
     final result = await _account.redeem(rewardId);
     if (result == null || !mounted) return;
-    await showDialog<void>(
+    await showAppModalSheet<void>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Canje registrado'),
-        content: SelectableText('Código de canje\n${result['code']}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cerrar'),
+      builder: (sheetContext) {
+        final palette = AppPalette.of(sheetContext);
+        return AppModalSheet(
+          title: 'Canje registrado',
+          subtitle: 'Presenta este código para recibir tu recompensa',
+          icon: Icons.check_circle_outline,
+          footer: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.pop(sheetContext),
+              child: const Text('Cerrar'),
+            ),
           ),
-        ],
-      ),
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: palette.notice,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: palette.brand.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'Código de canje',
+                  style: TextStyle(
+                    color: palette.onNotice,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SelectableText(
+                  '${result['code']}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(sheetContext).textTheme.headlineSmall
+                      ?.copyWith(
+                        color: palette.brandStrong,
+                        letterSpacing: 1.5,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
   Future<void> _edit(String id) async {
     final record = _account.record(id);
-    final note = await showDialog<String>(
+    final note = await showAppModalSheet<String>(
       context: context,
       routeSettings: RouteSettings(name: '/recycling/$id'),
-      builder: (dialog) => FutureBuilder<AccountRow?>(
+      builder: (sheetContext) => FutureBuilder<AccountRow?>(
         future: record,
         builder: (context, snapshot) {
           if (snapshot.hasData) {
-            return _RecordNoteDialog(record: snapshot.data!);
+            return _RecordNoteSheet(record: snapshot.data!);
           }
           final loading = snapshot.connectionState != ConnectionState.done;
-          return AlertDialog(
-            title: const Text('Depósito'),
-            content: loading
-                ? const LinearProgressIndicator(
-                    semanticsLabel: 'Consultando depósito',
+          return AppModalSheet(
+            title: 'Depósito',
+            icon: Icons.recycling_outlined,
+            footer: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                child: const Text('Cerrar'),
+              ),
+            ),
+            child: loading
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                    child: LinearProgressIndicator(
+                      semanticsLabel: 'Consultando depósito',
+                    ),
                   )
                 : Text(
                     snapshot.hasError
                         ? accountError(snapshot.error!)
                         : 'Este depósito ya no está disponible.',
                   ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Cerrar'),
-              ),
-            ],
           );
         },
       ),
@@ -195,6 +323,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     final account = context.watch<ConnectedAccountViewModel>();
     final offline =
         context.watch<ConnectionViewModel>().state == InternetState.offline;
@@ -207,22 +336,33 @@ class _ConnectedPagesState extends State<ConnectedPages>
         !_scanning &&
         !_signingOut;
     final body = [
-      if (offline) const Text('Sin conexión'),
+      if (offline)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Semantics(
+            liveRegion: true,
+            child: const StatusPill(
+              label: 'Sin conexión',
+              icon: Icons.wifi_off_rounded,
+            ),
+          ),
+        ),
       if (account.loading || account.working || _scanning)
-        const LinearProgressIndicator(semanticsLabel: 'Cargando'),
+        const Padding(
+          padding: EdgeInsets.only(bottom: AppSpacing.md),
+          child: LinearProgressIndicator(semanticsLabel: 'Cargando'),
+        ),
       if (account.errorForTab(_tab) case final error?)
-        Semantics(
-          liveRegion: true,
-          child: AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(error),
-                TextButton(
-                  onPressed: canAct ? account.refresh : null,
-                  child: const Text('Reintentar'),
-                ),
-              ],
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Semantics(
+            liveRegion: true,
+            child: StateMessage(
+              icon: Icons.error_outline,
+              title: 'No se pudo actualizar',
+              message: error,
+              actionLabel: 'Reintentar',
+              onAction: canAct ? account.refresh : null,
             ),
           ),
         ),
@@ -266,12 +406,18 @@ class _ConnectedPagesState extends State<ConnectedPages>
               : null,
           children: body,
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          destinations: AppShell.destinations,
-          onDestinationSelected: _scanning || account.working
-              ? null
-              : (index) => setState(() => _tab = index),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            border: Border(top: BorderSide(color: palette.border)),
+          ),
+          child: NavigationBar(
+            selectedIndex: _tab,
+            destinations: AppShell.destinations,
+            onDestinationSelected: _scanning || account.working
+                ? null
+                : (index) => setState(() => _tab = index),
+          ),
         ),
       ),
     );
@@ -282,8 +428,12 @@ class _ConnectedPagesState extends State<ConnectedPages>
     int available,
     bool canAct,
   ) {
+    final palette = AppPalette.of(context);
     final profile = account.profile!;
-    final earned = profile['lifetime_points'] as int;
+    final name = (profile['full_name'] as String?)?.trim();
+    final displayName = (name == null || name.isEmpty) ? 'estudiante' : name;
+    final earned = profile['lifetime_points'] as int? ?? 0;
+    final streak = profile['streak_days'] as int? ?? 0;
     final level = EcoLevel.values.lastWhere(
       (level) => level.threshold <= earned,
       orElse: () => EcoLevel.seed,
@@ -292,9 +442,33 @@ class _ConnectedPagesState extends State<ConnectedPages>
         .where((value) => value.threshold > level.threshold)
         .firstOrNull;
     return [
-      Text(
-        'Hola, ${profile['full_name'] ?? 'estudiante'}',
-        style: Theme.of(context).textTheme.headlineSmall,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Q'UPA WASI UNP",
+                  style: TextStyle(
+                    color: palette.brand,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Hola, $displayName',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          UserAvatar(alias: displayName, onTap: () => setState(() => _tab = 4)),
+        ],
       ),
       const SizedBox(height: AppSpacing.md),
       PointsSummaryCard(
@@ -312,47 +486,128 @@ class _ConnectedPagesState extends State<ConnectedPages>
           if (canAct) unawaited(_scan());
         },
       ),
+      const SizedBox(height: AppSpacing.md),
+      Row(
+        children: [
+          Expanded(
+            child: _MetricTile(
+              icon: Icons.eco_outlined,
+              value: '$earned',
+              label: 'Acumulados',
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: _MetricTile(
+              icon: Icons.local_fire_department_outlined,
+              value: streak == 1 ? '1 día' : '$streak días',
+              label: 'Racha actual',
+            ),
+          ),
+        ],
+      ),
       const SectionHeader(title: 'Actividad reciente'),
       if (account.activity.isEmpty &&
           !account.loading &&
           !account.sectionErrors.containsKey(AccountSection.activity))
-        const Text('Aún no tienes movimientos.'),
-      for (final row in account.activity.take(5))
-        ListTile(
-          title: Text(_activityTitle(row)),
-          trailing: Text('${row['points']} pts'),
+        StateMessage(
+          icon: Icons.history,
+          title: 'Aún no tienes movimientos.',
+          actionLabel: 'Escanear QR',
+          onAction: canAct ? _scan : null,
+        )
+      else if (account.activity.isNotEmpty)
+        AppCard(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Column(
+            children: [
+              for (final (index, row) in account.activity.take(5).indexed) ...[
+                if (index > 0) const Divider(indent: 16, endIndent: 16),
+                ListTile(
+                  leading: IconBadge(
+                    icon: row['type'] == 'recycle'
+                        ? Icons.recycling_outlined
+                        : Icons.card_giftcard_outlined,
+                    size: 40,
+                  ),
+                  title: Text(_activityTitle(row)),
+                  trailing: Text(
+                    '${row['points']} pts',
+                    style: TextStyle(
+                      color: palette.brand,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
     ];
   }
 
   List<Widget> _recycling(ConnectedAccountViewModel account, bool canAct) {
+    final palette = AppPalette.of(context);
     final records = account.activity.where((row) => row['type'] == 'recycle');
     return [
       const SectionHeader(title: 'Mis depósitos'),
       if (records.isEmpty &&
           !account.loading &&
           !account.sectionErrors.containsKey(AccountSection.activity))
-        const Text('Aún no hay depósitos en esta página del historial.'),
+        StateMessage(
+          icon: Icons.recycling,
+          title: 'Aún no hay depósitos en esta página del historial.',
+          actionLabel: 'Escanear QR del tacho',
+          onAction: canAct ? _scan : null,
+        ),
       for (final record in records)
-        AppCard(
-          child: ListTile(
-            leading: const WebIcon(Icons.recycling),
-            title: Text(_activityTitle(record)),
-            subtitle: Text(_items(record['items'])),
-            trailing: IconButton(
-              tooltip: 'Ver depósito y editar nota',
-              onPressed: canAct ? () => _edit(record['id'] as String) : null,
-              icon: const WebIcon(Icons.edit_note),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: AppCard(
+            onTap: canAct ? () => _edit(record['id'] as String) : null,
+            child: Row(
+              children: [
+                const IconBadge(icon: Icons.recycling),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _activityTitle(record),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _items(record['items']),
+                        style: TextStyle(
+                          color: palette.textMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Ver depósito y editar nota',
+                  onPressed: canAct
+                      ? () => _edit(record['id'] as String)
+                      : null,
+                  icon: const WebIcon(Icons.edit_note),
+                ),
+              ],
             ),
           ),
         ),
-      if (account.moreActivity)
+      if (account.moreActivity) ...[
+        const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
           onPressed: canAct
               ? () => account.nextPage(redemptionsOnly: false)
               : null,
           child: const Text('Cargar más actividad'),
         ),
+      ],
     ];
   }
 
@@ -361,6 +616,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
     bool canAct,
     bool offline,
   ) {
+    final palette = AppPalette.of(context);
     final points = account.points;
     final mapped = points
         .where((point) => point['lat'] is num && point['lng'] is num)
@@ -374,16 +630,13 @@ class _ConnectedPagesState extends State<ConnectedPages>
         mapped.where((point) => point['id'] == nearest?.point.id).firstOrNull ??
         mapped.firstOrNull;
     return [
-      OutlinedButton.icon(
-        onPressed: canAct && mapped.isNotEmpty ? account.findNearest : null,
-        icon: const WebIcon(Icons.my_location),
-        label: const Text('Buscar el tacho más cercano'),
-      ),
-      if (nearest != null && center?['id'] == nearest.point.id)
-        Text('${nearest.point.name} · ${nearest.meters.round()} m'),
-      if (center != null)
-        ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+      if (center != null) ...[
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+            border: Border.all(color: palette.border),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: SizedBox(
             height: 250,
             child: FlutterMap(
@@ -406,7 +659,11 @@ class _ConnectedPagesState extends State<ConnectedPages>
                         point: coords(point),
                         child: Tooltip(
                           message: point['name'] as String,
-                          child: const WebIcon(Icons.location_on, size: 32),
+                          child: WebIcon(
+                            Icons.location_on,
+                            size: 32,
+                            color: AppPalette.light.brandStrong,
+                          ),
                         ),
                       ),
                   ],
@@ -421,22 +678,89 @@ class _ConnectedPagesState extends State<ConnectedPages>
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      OutlinedButton.icon(
+        onPressed: canAct && mapped.isNotEmpty ? account.findNearest : null,
+        icon: const WebIcon(Icons.my_location),
+        label: const Text('Buscar el tacho más cercano'),
+      ),
+      if (nearest != null && center?['id'] == nearest.point.id) ...[
+        const SizedBox(height: AppSpacing.md),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: palette.notice,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: palette.brand.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              const IconBadge(icon: Icons.near_me_outlined, size: 40),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  '${nearest.point.name} · ${nearest.meters.round()} m',
+                  style: TextStyle(
+                    color: palette.onNotice,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
       const SectionHeader(title: 'Tachos de reciclaje'),
-      if (points.isEmpty) const Text('No hay tachos disponibles.'),
+      if (points.isEmpty)
+        const StateMessage(
+          icon: Icons.map_outlined,
+          title: 'No hay tachos disponibles.',
+        ),
       for (final point in points)
-        AppCard(
-          child: ListTile(
-            leading: const WebIcon(Icons.place_outlined),
-            title: Text(point['name'] as String),
-            subtitle: Text(
-              [point['hours'], point['note']].whereType<String>().join('\n'),
-            ),
-            trailing: IconButton(
-              tooltip: 'Escanear en ${point['name']}',
-              onPressed: canAct
-                  ? () => _scan(pointId: point['id'] as String)
-                  : null,
-              icon: const WebIcon(Icons.qr_code_scanner),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: AppCard(
+            child: Row(
+              children: [
+                const IconBadge(icon: Icons.place_outlined),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        point['name'] as String,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      if ([point['hours'], point['note']]
+                          .whereType<String>()
+                          .where((s) => s.isNotEmpty)
+                          .isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            [point['hours'], point['note']]
+                                .whereType<String>()
+                                .where((s) => s.isNotEmpty)
+                                .join(' · '),
+                            style: TextStyle(
+                              color: palette.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Escanear en ${point['name']}',
+                  onPressed: canAct
+                      ? () => _scan(pointId: point['id'] as String)
+                      : null,
+                  icon: const WebIcon(Icons.qr_code_scanner),
+                ),
+              ],
             ),
           ),
         ),
@@ -447,176 +771,417 @@ class _ConnectedPagesState extends State<ConnectedPages>
     ConnectedAccountViewModel account,
     int available,
     bool canAct,
-  ) => [
-    Text(
-      '$available EcoPuntos disponibles',
-      style: Theme.of(context).textTheme.titleLarge,
-    ),
-    if (account.pendingReward case final pending?)
-      AppCard(
-        child: ListTile(
-          title: const Text('Hay un canje pendiente de confirmar'),
-          trailing: TextButton(
-            onPressed: canAct ? () => _redeem(pending.rewardId) : null,
-            child: const Text('Reintentar'),
-          ),
-        ),
-      ),
-    const SectionHeader(title: 'Recompensas'),
-    if (account.rewards.isNotEmpty)
-      Wrap(
-        spacing: AppSpacing.sm,
-        children: [
-          ChoiceChip(
-            label: const Text('Todas'),
-            selected: _rewardCategory == null,
-            onSelected: (_) => setState(() => _rewardCategory = null),
-          ),
-          for (final category in {
-            for (final reward in account.rewards)
-              reward['category_id'] as String:
-                  (reward['categories'] as Map?)?['name'] as String? ?? 'Otros',
-          }.entries)
-            ChoiceChip(
-              label: Text(category.value),
-              selected: _rewardCategory == category.key,
-              onSelected: (_) => setState(() => _rewardCategory = category.key),
-            ),
-        ],
-      ),
-    if (account.rewards.isEmpty) const Text('No hay premios disponibles.'),
-    for (final reward in account.rewards.where(
-      (row) => _rewardCategory == null || row['category_id'] == _rewardCategory,
-    ))
-      AppCard(
+  ) {
+    final palette = AppPalette.of(context);
+    return [
+      BrandSurface(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.sm,
           children: [
-            Text(
-              reward['title'] as String,
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                WebIcon(
+                  Icons.account_balance_wallet_outlined,
+                  color: palette.accent,
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Tu saldo',
+                  style: TextStyle(
+                    color: palette.onBrandStrong.withValues(alpha: 0.88),
+                    fontSize: 14,
+                  ),
+                ),
+              ],
             ),
-            if (reward['detail'] case final String description)
-              Text(description),
-            Text('${reward['cost']} EcoPuntos'),
-            FilledButton(
-              onPressed:
-                  canAct &&
-                      account.pendingReward == null &&
-                      reward['stock'] != 0 &&
-                      available >= (reward['cost'] as int)
-                  ? () => _redeem(reward['id'] as String, reward: reward)
-                  : null,
-              child: Text(reward['stock'] == 0 ? 'Agotado' : 'Canjear'),
+            const SizedBox(height: 8),
+            Text(
+              '$available EcoPuntos disponibles',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(color: palette.onBrandStrong),
             ),
           ],
         ),
       ),
-    const SectionHeader(title: 'Mis canjes'),
-    if (account.redemptions.isEmpty) const Text('Aún no tienes canjes.'),
-    for (final row in account.redemptions)
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              row['reward_title'] as String,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            if (row['canceled_at'] != null)
-              const Text('Cancelado')
-            else if (row['fulfilled'] == true)
-              const Text('Entregado')
-            else ...[
-              SelectableText('Código ${row['code']}'),
-              if (row['stock_reserved'] != null)
-                TextButton(
-                  onPressed: canAct
-                      ? () async {
-                          if (await _confirm(
-                                'Cancelar canje',
-                                'Los EcoPuntos se devolverán a tu saldo.',
-                                'Cancelar canje',
-                              ) &&
-                              mounted) {
-                            if (await _account.cancel(row['id'] as String) &&
-                                mounted) {
-                              AppToast.success(context, 'Canje cancelado');
-                            }
-                          }
-                        }
-                      : null,
-                  child: const Text('Cancelar canje'),
+      if (account.pendingReward case final pending?) ...[
+        const SizedBox(height: AppSpacing.md),
+        AppCard(
+          child: Row(
+            children: [
+              const IconBadge(icon: Icons.replay_rounded, size: 40),
+              const SizedBox(width: AppSpacing.md),
+              const Expanded(
+                child: Text(
+                  'Hay un canje pendiente de confirmar',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              TextButton(
+                onPressed: canAct ? () => _redeem(pending.rewardId) : null,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+        ),
+      ],
+      const SectionHeader(title: 'Recompensas'),
+      if (account.rewards.isNotEmpty) ...[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                child: ChoiceChip(
+                  label: const Text('Todas'),
+                  selected: _rewardCategory == null,
+                  onSelected: (_) => setState(() => _rewardCategory = null),
+                ),
+              ),
+              for (final category in {
+                for (final reward in account.rewards)
+                  reward['category_id'] as String:
+                      (reward['categories'] as Map?)?['name'] as String? ??
+                      'Otros',
+              }.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: ChoiceChip(
+                    label: Text(category.value),
+                    selected: _rewardCategory == category.key,
+                    onSelected: (_) =>
+                        setState(() => _rewardCategory = category.key),
+                  ),
                 ),
             ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      if (account.rewards.isEmpty)
+        const StateMessage(
+          icon: Icons.card_giftcard_outlined,
+          title: 'No hay premios disponibles.',
+        ),
+      for (final reward in account.rewards.where(
+        (row) =>
+            _rewardCategory == null || row['category_id'] == _rewardCategory,
+      )) ...[
+        Builder(
+          builder: (context) {
+            final cost = reward['cost'] as int;
+            final soldOut = reward['stock'] == 0;
+            final affordable = available >= cost && !soldOut;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        const IconBadge(
+                          icon: Icons.card_giftcard_outlined,
+                          size: 44,
+                        ),
+                        StatusPill(
+                          label: soldOut
+                              ? 'Agotado'
+                              : affordable
+                              ? 'Disponible'
+                              : 'Bloqueado',
+                          icon: soldOut
+                              ? Icons.block_rounded
+                              : affordable
+                              ? Icons.check_rounded
+                              : Icons.lock_outline,
+                          highlighted: affordable,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      reward['title'] as String,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (reward['detail'] case final String description
+                        when description.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        description,
+                        style: TextStyle(
+                          color: palette.textMuted,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      '$cost EcoPuntos',
+                      style: TextStyle(
+                        fontFamily: 'Outfit',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 20,
+                        color: palette.brand,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FilledButton(
+                      onPressed:
+                          canAct &&
+                              account.pendingReward == null &&
+                              !soldOut &&
+                              available >= cost
+                          ? () =>
+                                _redeem(reward['id'] as String, reward: reward)
+                          : null,
+                      child: Text(soldOut ? 'Agotado' : 'Canjear'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+      const SectionHeader(title: 'Mis canjes'),
+      if (account.redemptions.isEmpty)
+        const StateMessage(
+          icon: Icons.receipt_long_outlined,
+          title: 'Aún no tienes canjes.',
+        ),
+      for (final row in account.redemptions)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row['reward_title'] as String,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    StatusPill(
+                      label: row['canceled_at'] != null
+                          ? 'Cancelado'
+                          : row['fulfilled'] == true
+                          ? 'Entregado'
+                          : 'Activo',
+                      icon: row['canceled_at'] != null
+                          ? Icons.block_rounded
+                          : Icons.check_rounded,
+                      highlighted:
+                          row['canceled_at'] == null &&
+                          row['fulfilled'] != true,
+                    ),
+                  ],
+                ),
+                if (row['canceled_at'] == null && row['fulfilled'] != true) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  SelectableText(
+                    'Código ${row['code']}',
+                    style: TextStyle(
+                      color: palette.brand,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (row['stock_reserved'] != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    OutlinedButton(
+                      onPressed: canAct
+                          ? () async {
+                              if (await _confirm(
+                                    'Cancelar canje',
+                                    'Los EcoPuntos se devolverán a tu saldo.',
+                                    'Cancelar canje',
+                                    destructive: true,
+                                  ) &&
+                                  mounted) {
+                                if (await _account.cancel(
+                                      row['id'] as String,
+                                    ) &&
+                                    mounted) {
+                                  AppToast.success(context, 'Canje cancelado');
+                                }
+                              }
+                            }
+                          : null,
+                      child: const Text('Cancelar canje'),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+      if (account.moreRedemptions) ...[
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(
+          onPressed: canAct
+              ? () => account.nextPage(redemptionsOnly: true)
+              : null,
+          child: const Text('Cargar más canjes'),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _profile(ConnectedAccountViewModel account) {
+    final palette = AppPalette.of(context);
+    final profile = account.profile!;
+    final name = (profile['full_name'] as String?)?.trim();
+    final displayName = (name == null || name.isEmpty) ? 'Mi cuenta' : name;
+    final earned = profile['lifetime_points'] as int? ?? 0;
+    final streak = profile['streak_days'] as int? ?? 0;
+    final faculty = profile['faculty'] as String?;
+    final school = profile['school'] as String?;
+    return [
+      BrandSurface(
+        child: Row(
+          children: [
+            UserAvatar(alias: displayName, radius: 28, inverted: true),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName,
+                    style: TextStyle(
+                      color: palette.onBrandStrong,
+                      fontFamily: 'Outfit',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 22,
+                    ),
+                  ),
+                  if (faculty != null && faculty.isNotEmpty)
+                    Text(
+                      faculty,
+                      style: TextStyle(
+                        color: palette.onBrandStrong.withValues(alpha: 0.88),
+                        fontSize: 13,
+                      ),
+                    ),
+                  if (school != null && school.isNotEmpty)
+                    Text(
+                      school,
+                      style: TextStyle(
+                        color: palette.onBrandStrong.withValues(alpha: 0.78),
+                        fontSize: 13,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
-    if (account.moreRedemptions)
-      OutlinedButton(
-        onPressed: canAct
-            ? () => account.nextPage(redemptionsOnly: true)
-            : null,
-        child: const Text('Cargar más canjes'),
-      ),
-  ];
-
-  List<Widget> _profile(ConnectedAccountViewModel account) => [
-    if (account.profile?['role'] == 'admin')
-      ListTile(
-        leading: const WebIcon(Icons.admin_panel_settings_outlined),
-        title: const Text('Administrar tachos y recompensas'),
-        trailing: const WebIcon(Icons.chevron_right),
-        onTap: () async {
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              settings: const RouteSettings(name: '/admin'),
-              builder: (_) => ConnectedCatalogView(
-                repository: context.read<RemoteCatalogRepository>(),
-              ),
-            ),
-          );
-          if (mounted) await account.refresh();
-        },
-      ),
-    AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacing.sm,
+      const SizedBox(height: AppSpacing.md),
+      Row(
         children: [
-          Text(
-            account.profile!['full_name'] as String? ?? 'Mi cuenta',
-            style: Theme.of(context).textTheme.titleLarge,
+          Expanded(
+            child: _MetricTile(
+              icon: Icons.eco_outlined,
+              value: '$earned',
+              label: 'EcoPuntos acumulados',
+            ),
           ),
-          if (account.profile!['faculty'] case final String faculty)
-            Text(faculty),
-          if (account.profile!['school'] case final String school) Text(school),
-          Text('${account.profile!['lifetime_points']} EcoPuntos acumulados'),
-          Text('Racha de ${account.profile!['streak_days']} días'),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: _MetricTile(
+              icon: Icons.local_fire_department_outlined,
+              value: streak == 1 ? '1 día' : '$streak días',
+              label: 'Racha de reciclaje',
+            ),
+          ),
         ],
       ),
-    ),
-    const SectionHeader(title: 'Apariencia'),
-    DropdownButtonFormField<ThemePreference>(
-      initialValue: widget.settings.themePreference,
-      decoration: const InputDecoration(labelText: 'Tema'),
-      items: [
-        for (final preference in ThemePreference.values)
-          DropdownMenuItem(
-            value: preference,
-            child: Text(switch (preference) {
-              ThemePreference.system => 'Sistema',
-              ThemePreference.light => 'Claro',
-              ThemePreference.dark => 'Oscuro',
-            }),
+      if (profile['role'] == 'admin') ...[
+        const SectionHeader(title: 'Administración'),
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: const IconBadge(
+              icon: Icons.admin_panel_settings_outlined,
+              size: 40,
+            ),
+            title: const Text('Administrar tachos y recompensas'),
+            trailing: const WebIcon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  settings: const RouteSettings(name: '/admin'),
+                  builder: (_) => ConnectedCatalogView(
+                    repository: context.read<RemoteCatalogRepository>(),
+                  ),
+                ),
+              );
+              if (mounted) await account.refresh();
+            },
           ),
+        ),
       ],
-      onChanged: (preference) {
-        if (preference != null) unawaited(widget.settings.setTheme(preference));
-      },
-    ),
-  ];
+      const SectionHeader(title: 'Apariencia'),
+      AppCard(
+        child: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final preference in ThemePreference.values)
+              ChoiceChip(
+                label: Text(switch (preference) {
+                  ThemePreference.system => 'Sistema',
+                  ThemePreference.light => 'Claro',
+                  ThemePreference.dark => 'Oscuro',
+                }),
+                selected: widget.settings.themePreference == preference,
+                onSelected: (_) =>
+                    unawaited(widget.settings.setTheme(preference)),
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconBadge(icon: icon, size: 38),
+          const SizedBox(height: AppSpacing.sm + 4),
+          Text(value, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: palette.textMuted, fontSize: 13)),
+        ],
+      ),
+    );
+  }
 }
 
 String _items(Object? value) => value is List
@@ -633,15 +1198,15 @@ String _activityTitle(AccountRow row) =>
             'Movimiento de EcoPuntos')
         as String;
 
-class _RecordNoteDialog extends StatefulWidget {
-  const _RecordNoteDialog({required this.record});
+class _RecordNoteSheet extends StatefulWidget {
+  const _RecordNoteSheet({required this.record});
   final AccountRow record;
 
   @override
-  State<_RecordNoteDialog> createState() => _RecordNoteDialogState();
+  State<_RecordNoteSheet> createState() => _RecordNoteSheetState();
 }
 
-class _RecordNoteDialogState extends State<_RecordNoteDialog> {
+class _RecordNoteSheetState extends State<_RecordNoteSheet> {
   late final _controller = TextEditingController(
     text: widget.record['note'] as String? ?? '',
   );
@@ -653,37 +1218,63 @@ class _RecordNoteDialogState extends State<_RecordNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(_activityTitle(widget.record)),
-    scrollable: true,
-    content: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.md,
-      children: [
-        Text(_items(widget.record['items'])),
-        Text(
-          MaterialLocalizations.of(context).formatShortDate(
-            DateTime.parse(widget.record['created_at'] as String).toLocal(),
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return AppModalSheet(
+      title: _activityTitle(widget.record),
+      subtitle: MaterialLocalizations.of(context).formatShortDate(
+        DateTime.parse(widget.record['created_at'] as String).toLocal(),
+      ),
+      icon: Icons.edit_note,
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Volver'),
+            ),
           ),
-        ),
-        Text('${widget.record['points']} EcoPuntos'),
-        TextField(
-          controller: _controller,
-          maxLength: 200,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Nota del depósito'),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Volver'),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            flex: 2,
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, _controller.text),
+              child: const Text('Guardar nota'),
+            ),
+          ),
+        ],
       ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, _controller.text),
-        child: const Text('Guardar nota'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _items(widget.record['items']),
+                    style: TextStyle(color: palette.textMuted),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                StatusPill(
+                  label: '${widget.record['points']} EcoPuntos',
+                  icon: Icons.eco_outlined,
+                  highlighted: true,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _controller,
+            maxLength: 200,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Nota del depósito'),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }

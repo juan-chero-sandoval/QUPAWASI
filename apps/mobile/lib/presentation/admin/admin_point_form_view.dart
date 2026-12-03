@@ -11,9 +11,10 @@ import 'admin_point_form_view_model.dart';
 
 /// Crear (`/admin/points/new`) o editar (`/admin/points/:pointId`) un tacho.
 class AdminPointFormView extends StatelessWidget {
-  const AdminPointFormView({super.key, this.pointId});
+  const AdminPointFormView({super.key, this.pointId, this.asModal = false});
 
   final String? pointId;
+  final bool asModal;
 
   @override
   Widget build(BuildContext context) {
@@ -25,13 +26,15 @@ class AdminPointFormView extends StatelessWidget {
         entityId: pointId,
         locate: deps.locate,
       )..load(),
-      child: const _PointForm(),
+      child: _PointForm(asModal: asModal),
     );
   }
 }
 
 class _PointForm extends StatefulWidget {
-  const _PointForm();
+  const _PointForm({required this.asModal});
+
+  final bool asModal;
 
   @override
   State<_PointForm> createState() => _PointFormState();
@@ -78,6 +81,8 @@ class _PointFormState extends State<_PointForm> {
       newTitle: 'Nuevo tacho',
       editTitle: 'Editar tacho',
       entityName: 'tacho',
+      icon: Icons.location_on_outlined,
+      asModal: widget.asModal,
       onEditingStarted: _syncAll,
       fields: (context) {
         final vm = context.watch<AdminPointFormViewModel>();

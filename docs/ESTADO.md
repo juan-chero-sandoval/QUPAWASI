@@ -1,8 +1,23 @@
 # Estado y siguiente turno
 
-## C06 · recuperación y cierre funcional
+## C06 · recuperación, rediseño modal/QR y cierre funcional
 
-Ampliación «resuelve lo que falta»: administración conectada implementada con
+Actualización sobre `main` (`f8fc673`, donde ya estaban fusionados C04 y C06):
+se restauró la vista de escáner QR inmersiva estilo Yape (`QrCameraView` con
+máscara oscura, ventana redondeada con esquinas lima, línea animada con soporte
+de movimiento reducido y botón de linterna), se migraron formularios y
+confirmaciones a hojas modales accesibles (`AppModalSheet` para alias, notas de
+depósito, importación JSON del mapa y CRUD local/conectado conservando rutas
+profundas `/admin/...`), se pulió la ubicación de elementos y estética en vistas
+locales y conectadas con `ui-ux-pro-max` + `MASTER.md`, y se corrigieron errores
+pendientes de compilación/análisis/pruebas de C06 (`WebIcon.assets`,
+`ConnectionStatusChip`, aviso local en bienvenida y contraste de iconos SVG).
+Validación ejecutada localmente: **240 pruebas aprobadas** (incluyendo layout
+320–800 dp hasta texto 2×, accesibilidad/contraste claro/oscuro y pruebas del
+escáner QR y modales), `dart analyze` limpio, formato verificado y contexto
+documental OK.
+
+Ampliación previa «resuelve lo que falta»: administración conectada implementada con
 rol real, revisión optimista, reintentos de alta e historial conservado. El
 primer salto OAuth se controla en la app y PKCE usa almacenamiento seguro.
 Validación completa actual: **232 pruebas**, análisis limpio y APK debug

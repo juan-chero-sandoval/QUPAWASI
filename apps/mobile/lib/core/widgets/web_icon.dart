@@ -11,7 +11,7 @@ class WebIcon extends Icon {
     super.semanticLabel,
   });
 
-  static const assets = <IconData, String>{
+  static final assets = <IconData, String>{
     Icons.home: 'home',
     Icons.home_outlined: 'home',
     Icons.recycling: 'recycle',
@@ -90,14 +90,15 @@ class WebIcon extends Icon {
     final theme = IconTheme.of(context);
     final resolved =
         color ?? theme.color ?? Theme.of(context).colorScheme.onSurface;
+    final opacity = theme.opacity ?? 1;
+    final effective = opacity == 1
+        ? resolved
+        : resolved.withValues(alpha: resolved.a * opacity);
     return SvgPicture.asset(
       'assets/icons/web/$asset.svg',
       width: size ?? theme.size ?? 24,
       height: size ?? theme.size ?? 24,
-      colorFilter: ColorFilter.mode(
-        resolved.withValues(alpha: resolved.a * (theme.opacity ?? 1)),
-        BlendMode.srcIn,
-      ),
+      colorFilter: ColorFilter.mode(effective, BlendMode.srcIn),
       semanticsLabel: semanticLabel,
       excludeFromSemantics: semanticLabel == null,
     );

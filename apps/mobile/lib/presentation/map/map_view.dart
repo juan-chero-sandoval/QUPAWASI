@@ -2,18 +2,20 @@ import '../../core/widgets/web_icon.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
 import '../../app/routes.dart';
-import '../../core/widgets/app_page.dart';
-import '../../core/widgets/app_toast.dart';
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
+import '../../core/widgets/app_page.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
-import '../../core/theme/app_palette.dart';
 import '../../domain/entities/deposit_qr.dart';
 import '../common/connection_view_model.dart';
 import 'map_view_model.dart';
@@ -21,6 +23,7 @@ import 'map_view_model.dart';
 class MapView extends StatelessWidget {
   const MapView({super.key, this.pointId});
   final String? pointId;
+
   @override
   Widget build(BuildContext context) {
     final deps = context.read<AppDependencies>();
@@ -39,45 +42,57 @@ class MapView extends StatelessWidget {
 
 class _Body extends StatelessWidget {
   const _Body();
+
   Future<void> import(BuildContext context, MapViewModel vm) async {
     final controller = TextEditingController();
-    final raw = await showDialog<String>(
+    final raw = await showAppModalSheet<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cargar catálogo de tachos'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Pega el JSON del catálogo con las coordenadas verificadas. Se guarda en este dispositivo.',
-                ),
-                TextField(
-                  controller: controller,
-                  minLines: 4,
-                  maxLines: 10,
-                  maxLength: 100000,
-                  decoration: const InputDecoration(labelText: 'Catálogo JSON'),
-                ),
-              ],
+      builder: (sheetContext) => AppModalSheet(
+        title: 'Cargar catálogo de tachos',
+        subtitle: 'Se guarda localmente en este dispositivo',
+        icon: Icons.file_upload_outlined,
+        footer: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                child: const Text('Cancelar'),
+              ),
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(sheetContext, controller.text),
+                child: const Text('Cargar'),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Cargar'),
-          ),
-        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pega el JSON del catálogo con las coordenadas verificadas. Se guarda en este dispositivo.',
+              style: Theme.of(sheetContext).textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: controller,
+              minLines: 4,
+              maxLines: 10,
+              maxLength: 100000,
+              decoration: const InputDecoration(
+                labelText: 'Catálogo JSON',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+        ),
       ),
     );
-    // El diálogo puede continuar su animación de cierre usando el controlador.
+    // El modal puede continuar su animación de cierre usando el controlador.
     await Future<void>.delayed(const Duration(milliseconds: 300));
     controller.dispose();
     if (raw == null) return;
@@ -88,6 +103,7 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<MapViewModel>();
+    final palette = AppPalette.of(context);
     // Las teselas y la superficie del mapa son claras en ambos temas.
     const mapPalette = AppPalette.light;
     final online =
@@ -116,18 +132,11 @@ class _Body extends StatelessWidget {
         ),
       ],
       children: [
-        Tooltip(
-          message: 'Tu ubicación se usa solo al pedirla y no se guarda',
-          child: OutlinedButton.icon(
-            onPressed: vm.locating ? null : vm.findNearest,
-            icon: const WebIcon(Icons.my_location),
-            label: Text(
-              vm.locating ? 'Buscando ubicación…' : 'Usar mi ubicación',
-            ),
+        if (vm.loading)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.lg),
+            child: Center(child: CircularProgressIndicator()),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (vm.loading) const Center(child: CircularProgressIndicator()),
         if (geographic.isEmpty)
           StateMessage(
             icon: Icons.map_outlined,
@@ -136,8 +145,12 @@ class _Body extends StatelessWidget {
             onAction: vm.importing ? null : () => import(context, vm),
           ),
         if (geographic.isNotEmpty) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(24),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+              border: Border.all(color: palette.border),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: SizedBox(
               height: 260,
               child: FlutterMap(
@@ -205,71 +218,163 @@ class _Body extends StatelessWidget {
               padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Text(
                 '© OpenStreetMap contributors',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppPalette.of(context).textMuted,
-                ),
+                style: TextStyle(fontSize: 12, color: palette.textMuted),
               ),
             ),
         ],
-        if (nearest != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.md),
+        const SizedBox(height: AppSpacing.md),
+        Tooltip(
+          message: 'Tu ubicación se usa solo al pedirla y no se guarda',
+          child: OutlinedButton.icon(
+            onPressed: vm.locating ? null : vm.findNearest,
+            icon: vm.locating
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const WebIcon(Icons.my_location),
+            label: Text(
+              vm.locating ? 'Buscando ubicación…' : 'Usar mi ubicación',
+            ),
+          ),
+        ),
+        if (nearest != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: palette.notice,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: palette.brand.withValues(alpha: 0.35)),
+            ),
             child: Row(
               children: [
-                WebIcon(
-                  Icons.near_me_outlined,
-                  color: AppPalette.of(context).brand,
-                ),
-                const SizedBox(width: AppSpacing.sm),
+                const IconBadge(icon: Icons.near_me_outlined, size: 40),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
                     'Más cercano: ${nearest.point.name} · '
                     '${nearest.meters.round()} m',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: palette.onNotice,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        const SectionHeader(title: 'Tachos'),
-        for (final p in vm.points)
-          ListTile(
-            key: ValueKey('point-${p.id}'),
-            selected: p.id == vm.selected,
-            leading: WebIcon(
-              p.id == vm.selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_off,
-            ),
-            title: Text(p.name),
-            subtitle: distances[p.id] == null
-                ? null
-                : Text('${distances[p.id]!.round()} m en línea recta'),
-            onTap: () => vm.select(p.id),
-          ),
-        if (!vm.loading && point == null)
-          Text(
-            vm.points.isEmpty
-                ? 'No hay puntos disponibles en el catálogo local.'
-                : 'Punto no encontrado. Elige uno de la lista.',
-          ),
-        if (point != null) ...[
-          if (validCoordinates(point.latitude, point.longitude))
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+        if (point != null && validCoordinates(point.latitude, point.longitude))
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: AppCard(
+              child: Row(
                 children: [
-                  Text(
-                    point.name,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  const IconBadge(icon: Icons.location_on_outlined),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          point.name,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${point.latitude}, ${point.longitude}',
+                          style: TextStyle(
+                            color: palette.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  if (validCoordinates(point.latitude, point.longitude))
-                    Text('${point.latitude}, ${point.longitude}'),
+                  if (distances[point.id] case final meters?)
+                    StatusPill(label: '${meters.round()} m', highlighted: true),
                 ],
               ),
             ),
-        ],
+          ),
+        const SectionHeader(title: 'Tachos'),
+        for (final p in vm.points)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Material(
+              key: ValueKey('point-${p.id}'),
+              color: p.id == vm.selected ? palette.notice : palette.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(
+                  color: p.id == vm.selected ? palette.brand : palette.border,
+                  width: p.id == vm.selected ? 1.5 : 1,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => vm.select(p.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + 4,
+                  ),
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: WebIcon(
+                          p.id == vm.selected
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_off,
+                          color: p.id == vm.selected
+                              ? palette.brand
+                              : palette.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (distances[p.id] != null)
+                              Text(
+                                '${distances[p.id]!.round()} m en línea recta',
+                                style: TextStyle(
+                                  color: palette.textMuted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (p.id == vm.selected)
+                        const StatusPill(
+                          label: 'Seleccionado',
+                          icon: Icons.check_rounded,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (!vm.loading && point == null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: StateMessage(
+              icon: Icons.location_off_outlined,
+              title: vm.points.isEmpty
+                  ? 'No hay puntos disponibles en el catálogo local.'
+                  : 'Punto no encontrado. Elige uno de la lista.',
+            ),
+          ),
       ],
     );
     return ToastListener(listenable: vm, message: () => vm.error, child: page);

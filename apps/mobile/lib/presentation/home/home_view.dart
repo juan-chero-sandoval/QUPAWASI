@@ -4,22 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../app/dependencies.dart';
 import '../../app/routes.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/connection_status_chip.dart';
 import '../../core/widgets/state_message.dart';
-import '../common/user_avatar.dart';
-import '../settings/app_settings_view_model.dart';
-import 'home_summary.dart';
-import 'widgets/points_summary_card.dart';
-import 'overview_view_model.dart';
+import '../../domain/entities/recycling_record.dart';
 import '../common/local_state.dart';
 import '../common/local_stream_view_model.dart';
-import '../../app/dependencies.dart';
-import '../../domain/entities/recycling_record.dart';
+import '../common/user_avatar.dart';
 import '../recycling/record_format.dart';
+import '../settings/app_settings_view_model.dart';
+import 'home_summary.dart';
+import 'overview_view_model.dart';
+import 'widgets/points_summary_card.dart';
 
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
@@ -45,34 +45,36 @@ class HomeView extends StatelessWidget {
                 AppSpacing.screen,
                 AppSpacing.md,
                 AppSpacing.screen,
-                96,
+                AppSpacing.xl,
               ),
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Text(
-                        "Q'UPA WASI UNP",
-                        style: TextStyle(
-                          color: palette.brand,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    const ConnectionStatusChip(),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Hola, $alias',
-                        style: Theme.of(context).textTheme.headlineMedium,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Q'UPA WASI UNP",
+                            style: TextStyle(
+                              color: palette.brand,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Hola, $alias',
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
+                    const ConnectionStatusChip(),
+                    const SizedBox(width: AppSpacing.xs),
                     UserAvatar(
                       alias: alias,
                       onTap: () => context.go(AppRoutes.profile),
@@ -96,17 +98,29 @@ class HomeView extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 AppCard(
                   onTap: () => context.push(AppRoutes.ranking),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      IconBadge(icon: Icons.emoji_events_outlined),
-                      SizedBox(width: AppSpacing.md),
+                      const IconBadge(icon: Icons.emoji_events_outlined),
+                      const SizedBox(width: AppSpacing.md),
                       Expanded(
-                        child: Text(
-                          'Ranking',
-                          style: TextStyle(fontWeight: FontWeight.w800),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Ranking',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              'Consulta posiciones de referencia',
+                              style: TextStyle(
+                                color: palette.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      WebIcon(Icons.chevron_right),
+                      const WebIcon(Icons.chevron_right),
                     ],
                   ),
                 ),
@@ -165,31 +179,37 @@ class RecentActivity extends StatelessWidget {
               onAction: () => context.go(AppRoutes.newRecord()),
             );
           }
-          return Column(
-            children: [
-              for (final record in sorted.take(5))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: IconBadge(
-                    icon: RecordFormat.materialIcon(record.material),
-                    size: 40,
-                  ),
-                  title: Text(
-                    RecordFormat.quantity(record.material, record.quantity),
-                  ),
-                  subtitle: Text(
-                    RecordFormat.dateTime(context, record.occurredAt),
-                  ),
-                  trailing: Text(
-                    '+${record.earnedPoints}',
-                    style: TextStyle(
-                      color: AppPalette.of(context).brand,
-                      fontWeight: FontWeight.w800,
+          final items = sorted.take(5).toList();
+          return AppCard(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Column(
+              children: [
+                for (final (index, record) in items.indexed) ...[
+                  if (index > 0) const Divider(indent: 16, endIndent: 16),
+                  ListTile(
+                    leading: IconBadge(
+                      icon: RecordFormat.materialIcon(record.material),
+                      size: 40,
                     ),
+                    title: Text(
+                      RecordFormat.quantity(record.material, record.quantity),
+                    ),
+                    subtitle: Text(
+                      RecordFormat.dateTime(context, record.occurredAt),
+                    ),
+                    trailing: Text(
+                      '+${record.earnedPoints}',
+                      style: TextStyle(
+                        color: AppPalette.of(context).brand,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    onTap: () =>
+                        context.push(AppRoutes.recordDetail(record.id)),
                   ),
-                  onTap: () => context.push(AppRoutes.recordDetail(record.id)),
-                ),
-            ],
+                ],
+              ],
+            ),
           );
         },
       ),
@@ -218,7 +238,8 @@ class _ImpactTile extends StatelessWidget {
           IconBadge(icon: icon, size: 40),
           const SizedBox(height: AppSpacing.md),
           Text(value, style: Theme.of(context).textTheme.headlineMedium),
-          Text(label, style: TextStyle(color: palette.textMuted, fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: palette.textMuted, fontSize: 13)),
         ],
       ),
     );

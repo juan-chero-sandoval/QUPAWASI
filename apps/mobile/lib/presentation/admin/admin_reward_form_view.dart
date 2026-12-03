@@ -15,9 +15,10 @@ import 'admin_rewards_view.dart' show rewardIcon;
 /// Crear (`/admin/rewards/new`) o editar (`/admin/rewards/:rewardId`) una
 /// recompensa del catálogo de canjes simulados.
 class AdminRewardFormView extends StatelessWidget {
-  const AdminRewardFormView({super.key, this.rewardId});
+  const AdminRewardFormView({super.key, this.rewardId, this.asModal = false});
 
   final String? rewardId;
+  final bool asModal;
 
   @override
   Widget build(BuildContext context) {
@@ -26,13 +27,15 @@ class AdminRewardFormView extends StatelessWidget {
       key: ValueKey(rewardId),
       create: (_) =>
           AdminRewardFormViewModel(admin: admin, entityId: rewardId)..load(),
-      child: const _RewardForm(),
+      child: _RewardForm(asModal: asModal),
     );
   }
 }
 
 class _RewardForm extends StatefulWidget {
-  const _RewardForm();
+  const _RewardForm({required this.asModal});
+
+  final bool asModal;
 
   @override
   State<_RewardForm> createState() => _RewardFormState();
@@ -67,6 +70,8 @@ class _RewardFormState extends State<_RewardForm> {
       newTitle: 'Nueva recompensa',
       editTitle: 'Editar recompensa',
       entityName: 'recompensa',
+      icon: Icons.card_giftcard_outlined,
+      asModal: widget.asModal,
       onEditingStarted: _syncAll,
       fields: (context) {
         final vm = context.watch<AdminRewardFormViewModel>();

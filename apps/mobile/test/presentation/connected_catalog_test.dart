@@ -143,7 +143,13 @@ void main() {
     await tester.tap(find.text('Tacho de prueba'));
     await tester.pumpAndSettle();
     expect(find.text('Editar tacho'), findsOneWidget);
-    expect(find.text('Tacho de prueba'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ConnectedCatalogForm),
+        matching: find.text('Tacho de prueba'),
+      ),
+      findsOneWidget,
+    );
   });
   testWidgets('formulario sin ID válido muestra estado inexistente', (
     tester,

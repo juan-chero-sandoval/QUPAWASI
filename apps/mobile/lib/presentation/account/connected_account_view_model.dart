@@ -31,8 +31,9 @@ class ConnectedAccountViewModel extends ChangeNotifier {
 
   String? errorForTab(int tab) {
     if (error != null) return error;
-    if (sectionErrors[AccountSection.profile] case final failure?)
+    if (sectionErrors[AccountSection.profile] case final failure?) {
       return failure;
+    }
     final sections = switch (tab) {
       0 || 1 => [AccountSection.activity],
       2 => [AccountSection.points],

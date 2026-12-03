@@ -1,14 +1,13 @@
 import '../../core/widgets/web_icon.dart';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
-import '../../app/routes.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
@@ -16,6 +15,7 @@ import '../../domain/entities/reward.dart';
 import '../common/local_state.dart';
 import '../common/local_stream_view_model.dart';
 import '../rewards/rewards_view.dart' show categoryLabel;
+import 'admin_reward_form_view.dart';
 
 IconData rewardIcon(RewardCategory category) => switch (category) {
   RewardCategory.photocopies => Icons.print_outlined,
@@ -27,6 +27,13 @@ IconData rewardIcon(RewardCategory category) => switch (category) {
 class AdminRewardsView extends StatelessWidget {
   const AdminRewardsView({super.key});
 
+  Future<void> _openForm(BuildContext context, {String? rewardId}) {
+    return showAppModalSheet<void>(
+      context: context,
+      builder: (_) => AdminRewardFormView(rewardId: rewardId, asModal: true),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final admin = context.read<AppDependencies>().local.admin!;
@@ -37,7 +44,7 @@ class AdminRewardsView extends StatelessWidget {
           title: 'Recompensas',
           showBack: true,
           bottomAction: FilledButton.icon(
-            onPressed: () => context.push(AppRoutes.newAdminReward()),
+            onPressed: () => _openForm(context),
             icon: const WebIcon(Icons.add_card_outlined),
             label: const Text('Nueva recompensa'),
           ),
@@ -56,7 +63,11 @@ class AdminRewardsView extends StatelessWidget {
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.sm,
                             ),
-                            child: _RewardTile(reward: reward),
+                            child: _RewardTile(
+                              reward: reward,
+                              onTap: () =>
+                                  _openForm(context, rewardId: reward.id),
+                            ),
                           ),
                       ],
                     ),
@@ -69,15 +80,16 @@ class AdminRewardsView extends StatelessWidget {
 }
 
 class _RewardTile extends StatelessWidget {
-  const _RewardTile({required this.reward});
+  const _RewardTile({required this.reward, required this.onTap});
 
   final Reward reward;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     return AppCard(
-      onTap: () => context.push(AppRoutes.editAdminReward(reward.id)),
+      onTap: onTap,
       child: Row(
         children: [
           IconBadge(icon: rewardIcon(reward.category)),
@@ -90,9 +102,10 @@ class _RewardTile extends StatelessWidget {
                   reward.title,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   '${categoryLabel(reward.category)} · ${reward.costPoints} pts',
-                  style: TextStyle(color: palette.textMuted, fontSize: 14),
+                  style: TextStyle(color: palette.textMuted, fontSize: 13),
                 ),
               ],
             ),

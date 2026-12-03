@@ -1,24 +1,31 @@
 import '../../core/widgets/web_icon.dart';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
-import '../../app/routes.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
 import '../../domain/entities/recycling_point.dart';
 import '../common/local_state.dart';
 import '../common/local_stream_view_model.dart';
+import 'admin_point_form_view.dart';
 
 /// Lista de tachos para el administrador simulado (activos e inactivos).
 class AdminPointsView extends StatelessWidget {
   const AdminPointsView({super.key});
+
+  Future<void> _openForm(BuildContext context, {String? pointId}) {
+    return showAppModalSheet<void>(
+      context: context,
+      builder: (_) => AdminPointFormView(pointId: pointId, asModal: true),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +38,7 @@ class AdminPointsView extends StatelessWidget {
           title: 'Tachos',
           showBack: true,
           bottomAction: FilledButton.icon(
-            onPressed: () => context.push(AppRoutes.newAdminPoint()),
+            onPressed: () => _openForm(context),
             icon: const WebIcon(Icons.add_location_alt_outlined),
             label: const Text('Nuevo tacho'),
           ),
@@ -40,7 +47,7 @@ class AdminPointsView extends StatelessWidget {
               vm: vm,
               builder: (points) => points.isEmpty
                   ? const StateMessage(
-                      icon: Icons.delete_outline,
+                      icon: Icons.location_on_outlined,
                       title: 'Aún no hay tachos',
                     )
                   : Column(
@@ -50,7 +57,11 @@ class AdminPointsView extends StatelessWidget {
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.sm,
                             ),
-                            child: _PointTile(point: point),
+                            child: _PointTile(
+                              point: point,
+                              onTap: () =>
+                                  _openForm(context, pointId: point.id),
+                            ),
                           ),
                       ],
                     ),
@@ -63,16 +74,17 @@ class AdminPointsView extends StatelessWidget {
 }
 
 class _PointTile extends StatelessWidget {
-  const _PointTile({required this.point});
+  const _PointTile({required this.point, required this.onTap});
 
   final RecyclingPoint point;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final located = point.latitude != null && point.longitude != null;
     return AppCard(
-      onTap: () => context.push(AppRoutes.editAdminPoint(point.id)),
+      onTap: onTap,
       child: Row(
         children: [
           IconBadge(
@@ -87,12 +99,13 @@ class _PointTile extends StatelessWidget {
                   point.name,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   located
                       ? '${point.latitude!.toStringAsFixed(5)}, '
                             '${point.longitude!.toStringAsFixed(5)}'
                       : 'Sin coordenadas',
-                  style: TextStyle(color: palette.textMuted, fontSize: 14),
+                  style: TextStyle(color: palette.textMuted, fontSize: 13),
                 ),
               ],
             ),

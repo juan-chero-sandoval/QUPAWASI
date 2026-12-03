@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'connection_status_chip.dart';
 
@@ -52,25 +53,33 @@ class AppPage extends StatelessWidget {
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomAction == null
           ? null
-          : SafeArea(
-              top: false,
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSpacing.contentWidth,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screen,
-                      AppSpacing.sm,
-                      AppSpacing.screen,
-                      AppSpacing.md,
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppPalette.of(context).surface,
+                border: Border(
+                  top: BorderSide(color: AppPalette.of(context).border),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSpacing.contentWidth,
                     ),
-                    // Ancho completo: el botón principal no se encoge al centro.
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: bottomAction,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.sm + 4,
+                        AppSpacing.screen,
+                        AppSpacing.md,
+                      ),
+                      // Ancho completo: el botón principal no se encoge al centro.
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: bottomAction,
+                      ),
                     ),
                   ),
                 ),

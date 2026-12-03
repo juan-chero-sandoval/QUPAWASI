@@ -6,11 +6,12 @@ import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
 import '../../app/routes.dart';
-import '../../core/widgets/app_toast.dart';
-import '../../core/widgets/app_page.dart';
-import '../../core/widgets/app_card.dart';
-import '../../core/widgets/brand_surfaces.dart';
 import '../../core/theme/app_palette.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_page.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
 import 'qr_camera_view.dart';
 import 'qr_deposit_view_model.dart';
 import 'record_format.dart';
@@ -18,6 +19,7 @@ import 'record_format.dart';
 class QrDepositView extends StatelessWidget {
   const QrDepositView({super.key, this.pointId});
   final String? pointId;
+
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
     create: (_) => QrDepositViewModel(
@@ -37,6 +39,7 @@ class _Body extends StatefulWidget {
 
 class _BodyState extends State<_Body> {
   bool scanning = false;
+
   Future<void> scan() async {
     if (scanning) return;
     setState(() => scanning = true);
@@ -65,6 +68,7 @@ class _BodyState extends State<_Body> {
   Widget build(BuildContext context) {
     final vm = context.watch<QrDepositViewModel>();
     final receipt = vm.receipt;
+    final palette = AppPalette.of(context);
     return AppPage(
       title: 'Registrar reciclaje',
       showBack: true,
@@ -98,6 +102,7 @@ class _BodyState extends State<_Body> {
                 number: '01',
                 label: 'Escanea',
                 active: receipt == null,
+                completed: receipt != null,
               ),
             ),
             const SizedBox(width: 12),
@@ -106,52 +111,73 @@ class _BodyState extends State<_Body> {
                 number: '02',
                 label: 'Confirma',
                 active: receipt != null,
+                completed: false,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: AppSpacing.lg),
         if (receipt == null) ...[
           AppCard(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               children: [
-                const Center(child: ScanEmblem()),
-                const SizedBox(height: 24),
+                const Center(child: ScanEmblem(size: 152)),
+                const SizedBox(height: AppSpacing.lg),
                 Text(
                   'Escanea el recibo QR del tacho',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Apunta la cámara al código en pantalla para validar material, cantidad y EcoPuntos.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
             ),
           ),
         ] else ...[
-          AppCard(
-            padding: const EdgeInsets.all(24),
+          BrandSurface(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  vm.point!.name,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  RecordFormat.quantity(
-                    receipt.input.material,
-                    receipt.input.quantity,
-                  ),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 20),
                 StatusPill(
                   label: '+${vm.points} EcoPuntos',
                   icon: Icons.eco_outlined,
                   highlighted: true,
                 ),
-                const SizedBox(height: 20),
-                const Divider(),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  RecordFormat.quantity(
+                    receipt.input.material,
+                    receipt.input.quantity,
+                  ),
+                  style: Theme.of(context).textTheme.headlineSmall
+                      ?.copyWith(color: palette.onBrandStrong),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  vm.point!.name,
+                  style: TextStyle(
+                    color: palette.onBrandStrong.withValues(alpha: 0.88),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppCard(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.sm,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 _ReceiptLine(
                   icon: Icons.schedule_outlined,
                   label: 'Fecha y hora',
@@ -160,11 +186,13 @@ class _BodyState extends State<_Body> {
                     receipt.input.occurredAt,
                   ),
                 ),
+                const Divider(),
                 _ReceiptLine(
                   icon: Icons.location_on_outlined,
                   label: 'Ubicación',
                   value: '${receipt.latitude}, ${receipt.longitude}',
                 ),
+                const Divider(),
                 _ReceiptLine(
                   icon: Icons.receipt_long_outlined,
                   label: 'Depósito',
@@ -173,7 +201,7 @@ class _BodyState extends State<_Body> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(
             onPressed: vm.busy ? null : vm.clear,
             icon: const WebIcon(Icons.qr_code_scanner_rounded),
@@ -190,10 +218,14 @@ class _ScanStep extends StatelessWidget {
     required this.number,
     required this.label,
     required this.active,
+    required this.completed,
   });
+
   final String number;
   final String label;
   final bool active;
+  final bool completed;
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -204,25 +236,47 @@ class _ScanStep extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? p.notice : p.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: active ? p.brand : p.border),
+          border: Border.all(
+            color: active || completed ? p.brand : p.border,
+            width: active ? 1.5 : 1,
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(
-              number,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: p.brand,
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: completed || active ? p.brandStrong : p.iconBadge,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: completed
+                  ? ExcludeSemantics(
+                      child: WebIcon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: p.onBrandStrong,
+                      ),
+                    )
+                  : Text(
+                      number,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: active ? p.onBrandStrong : p.brand,
+                      ),
+                    ),
             ),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: p.text,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: p.text,
+                ),
               ),
             ),
           ],
@@ -241,6 +295,7 @@ class _ReceiptLine extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -256,7 +311,15 @@ class _ReceiptLine extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: TextStyle(fontSize: 12, color: p.textMuted)),
-                Text(value, style: TextStyle(fontSize: 14, color: p.text)),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: p.text,
+                  ),
+                ),
               ],
             ),
           ),

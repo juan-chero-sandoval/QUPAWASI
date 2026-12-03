@@ -6,21 +6,21 @@ import 'package:provider/provider.dart';
 
 import '../../app/dependencies.dart';
 import '../../app/routes.dart';
-import '../../core/widgets/app_toast.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
-import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/app_page.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
 import '../../domain/entities/app_preferences.dart';
+import '../../domain/entities/recycling_statistics.dart';
+import '../common/local_state.dart';
 import '../common/user_avatar.dart';
+import '../home/home_view.dart';
+import '../home/overview_view_model.dart';
 import '../settings/app_settings_view_model.dart';
 import 'alias_dialog.dart';
 import 'supabase_connection_tile.dart';
-import '../home/overview_view_model.dart';
-import '../home/home_view.dart';
-import '../common/local_state.dart';
-import '../../domain/entities/recycling_statistics.dart';
 
 class ProfileView extends StatelessWidget {
   const ProfileView({super.key});
@@ -63,44 +63,37 @@ class ProfileView extends StatelessWidget {
     final settings = context.watch<AppSettingsViewModel>();
     final overview = context.watch<OverviewViewModel>();
     final supabase = context.read<AppDependencies>().supabase;
+    final currentLevelLabel = overview.data?.level.label;
     return AppPage(
       title: 'Mi perfil',
       children: [
         _ProfileHeader(
           alias: settings.alias,
-          level: overview.data?.level.label ?? 'Cargando',
+          level: currentLevelLabel ?? 'Cargando',
+          progress: overview.data?.levelProgress,
           onEdit: () => showAliasDialog(context),
         ),
         const SizedBox(height: AppSpacing.md),
         LocalState(
           vm: overview,
-          builder: (stats) => Column(
+          builder: (stats) => Row(
             children: [
-              LinearProgressIndicator(
-                value: stats.levelProgress,
-                semanticsLabel: 'Progreso de nivel',
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.local_fire_department_outlined,
+                  value: stats.streakDays == 1
+                      ? '1 día'
+                      : '${stats.streakDays} días',
+                  label: 'Racha de reciclaje',
+                ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: _StatTile(
-                      icon: Icons.local_fire_department_outlined,
-                      value: stats.streakDays == 1
-                          ? '1 día'
-                          : '${stats.streakDays} días',
-                      label: 'Racha de reciclaje',
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: _StatTile(
-                      icon: Icons.emoji_events_outlined,
-                      value: '${stats.badges.length}/6',
-                      label: 'Insignias logradas',
-                    ),
-                  ),
-                ],
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _StatTile(
+                  icon: Icons.emoji_events_outlined,
+                  value: '${stats.badges.length}/6',
+                  label: 'Insignias logradas',
+                ),
               ),
             ],
           ),
@@ -112,6 +105,7 @@ class ProfileView extends StatelessWidget {
             children: [
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final mode in ThemePreference.values)
                     ChoiceChip(
@@ -170,14 +164,31 @@ class ProfileView extends StatelessWidget {
               for (final (index, level) in levels.indexed) ...[
                 if (index > 0) const Divider(indent: 16, endIndent: 16),
                 ListTile(
-                  leading: WebIcon(level.icon, color: palette.brand),
+                  leading: IconBadge(icon: level.icon, size: 40),
                   title: Text(
                     level.name,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
+                  subtitle: currentLevelLabel == level.name
+                      ? Text(
+                          'Nivel actual',
+                          style: TextStyle(
+                            color: palette.brand,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        )
+                      : null,
                   trailing: Text(
                     '${level.points} pts',
-                    style: TextStyle(color: palette.textMuted),
+                    style: TextStyle(
+                      color: currentLevelLabel == level.name
+                          ? palette.brand
+                          : palette.textMuted,
+                      fontWeight: currentLevelLabel == level.name
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -201,41 +212,41 @@ class ProfileView extends StatelessWidget {
                 runSpacing: 12,
                 children: [
                   for (final badge in EcoBadge.values)
-                    SizedBox(
-                      width: width,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 168),
-                        child: AppCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              IconBadge(
-                                icon: stats.badges.contains(badge)
-                                    ? Icons.verified_outlined
-                                    : Icons.lock_outline,
-                                size: 40,
+                    Builder(
+                      builder: (context) {
+                        final achieved = stats.badges.contains(badge);
+                        return SizedBox(
+                          width: width,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 168),
+                            child: AppCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  IconBadge(
+                                    icon: achieved
+                                        ? Icons.verified_outlined
+                                        : Icons.lock_outline,
+                                    size: 40,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    badgeLabel(badge),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  StatusPill(
+                                    label: achieved ? 'Lograda' : 'Pendiente',
+                                    highlighted: achieved,
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 16),
-                              Text(
-                                badgeLabel(badge),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                stats.badges.contains(badge)
-                                    ? 'Lograda'
-                                    : 'Pendiente',
-                                style: TextStyle(
-                                  color: palette.textMuted,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                 ],
               );
@@ -273,11 +284,13 @@ class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
     required this.alias,
     required this.level,
+    required this.progress,
     required this.onEdit,
   });
 
   final String alias;
   final String level;
+  final double? progress;
   final VoidCallback onEdit;
 
   @override
@@ -285,36 +298,54 @@ class _ProfileHeader extends StatelessWidget {
     final palette = AppPalette.of(context);
     final onCard = palette.onBrandStrong;
     return BrandSurface(
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          UserAvatar(alias: alias, radius: 28, inverted: true),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  alias,
-                  style: TextStyle(
-                    color: onCard,
-                    fontFamily: 'Outfit',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 24,
-                  ),
+          Row(
+            children: [
+              UserAvatar(alias: alias, radius: 28, inverted: true),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      alias,
+                      style: TextStyle(
+                        color: onCard,
+                        fontFamily: 'Outfit',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 24,
+                      ),
+                    ),
+                    Text(
+                      'Nivel $level',
+                      style: TextStyle(color: onCard.withValues(alpha: 0.85)),
+                    ),
+                  ],
                 ),
-                Text(
-                  'Nivel $level',
-                  style: TextStyle(color: onCard.withValues(alpha: 0.85)),
-                ),
-              ],
+              ),
+              IconButton(
+                tooltip: 'Editar alias',
+                onPressed: onEdit,
+                color: onCard,
+                icon: const WebIcon(Icons.edit_outlined),
+              ),
+            ],
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress!.clamp(0, 1),
+                minHeight: 6,
+                color: palette.accent,
+                backgroundColor: onCard.withValues(alpha: 0.2),
+                semanticsLabel: 'Progreso de nivel',
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Editar alias',
-            onPressed: onEdit,
-            color: onCard,
-            icon: const WebIcon(Icons.edit_outlined),
-          ),
+          ],
         ],
       ),
     );
@@ -339,10 +370,11 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconBadge(icon: icon, size: 36),
-          const SizedBox(height: AppSpacing.sm),
+          IconBadge(icon: icon, size: 38),
+          const SizedBox(height: AppSpacing.sm + 4),
           Text(value, style: Theme.of(context).textTheme.headlineMedium),
-          Text(label, style: TextStyle(color: palette.textMuted, fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: palette.textMuted, fontSize: 13)),
         ],
       ),
     );

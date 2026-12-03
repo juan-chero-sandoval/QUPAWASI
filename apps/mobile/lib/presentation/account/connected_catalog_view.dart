@@ -2,21 +2,29 @@ import '../../core/widgets/web_icon.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/state_message.dart';
 import '../../domain/entities/remote_catalog.dart';
+import '../common/confirm_local.dart';
 import 'connected_catalog_view_model.dart';
 
 class ConnectedCatalogView extends StatefulWidget {
   const ConnectedCatalogView({super.key, required this.repository});
   final RemoteCatalogRepository repository;
+
   @override
   State<ConnectedCatalogView> createState() => _ConnectedCatalogViewState();
 }
 
 class _ConnectedCatalogViewState extends State<ConnectedCatalogView> {
   late final _vm = ConnectedCatalogListViewModel(widget.repository)..load();
+
   @override
   void dispose() {
     _vm.dispose();
@@ -24,73 +32,156 @@ class _ConnectedCatalogViewState extends State<ConnectedCatalogView> {
   }
 
   Future<void> _edit([String? id]) async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        settings: RouteSettings(name: '/admin/${_vm.kind.name}/${id ?? 'new'}'),
-        builder: (_) => ConnectedCatalogForm(
-          repository: widget.repository,
-          kind: _vm.kind,
-          id: id,
-        ),
+    final saved = await showAppModalSheet<bool>(
+      context: context,
+      routeSettings: RouteSettings(
+        name: '/admin/${_vm.kind.name}/${id ?? 'new'}',
+      ),
+      builder: (_) => ConnectedCatalogForm(
+        repository: widget.repository,
+        kind: _vm.kind,
+        id: id,
+        asModal: true,
       ),
     );
-    if (mounted) await _vm.load();
+    if (mounted && saved == true) {
+      await _vm.load();
+    } else if (mounted) {
+      await _vm.load();
+    }
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _vm,
-    builder: (context, _) => AppPage(
-      title: 'Administración',
-      simulated: false,
-      showBack: true,
-      actions: [
-        IconButton(
-          tooltip: 'Actualizar catálogo',
-          onPressed: _vm.loading ? null : _vm.load,
-          icon: const WebIcon(Icons.refresh),
-        ),
-      ],
-      bottomAction: FilledButton.icon(
-        onPressed: _vm.loading ? null : () => _edit(),
-        icon: const WebIcon(Icons.add),
-        label: Text(
-          _vm.kind == RemoteCatalogKind.points
-              ? 'Nuevo tacho'
-              : 'Nueva recompensa',
-        ),
-      ),
-      children: [
-        Wrap(
-          spacing: AppSpacing.sm,
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return ListenableBuilder(
+      listenable: _vm,
+      builder: (context, _) {
+        final isPoints = _vm.kind == RemoteCatalogKind.points;
+        return AppPage(
+          title: 'Administración',
+          simulated: false,
+          showBack: true,
+          actions: [
+            IconButton(
+              tooltip: 'Actualizar catálogo',
+              onPressed: _vm.loading ? null : _vm.load,
+              icon: const WebIcon(Icons.refresh),
+            ),
+          ],
+          bottomAction: FilledButton.icon(
+            onPressed: _vm.loading ? null : () => _edit(),
+            icon: const WebIcon(Icons.add),
+            label: Text(isPoints ? 'Nuevo tacho' : 'Nueva recompensa'),
+          ),
           children: [
-            for (final kind in RemoteCatalogKind.values)
-              ChoiceChip(
-                label: Text(
-                  kind == RemoteCatalogKind.points ? 'Tachos' : 'Recompensas',
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final kind in RemoteCatalogKind.values)
+                  ChoiceChip(
+                    avatar: WebIcon(
+                      kind == RemoteCatalogKind.points
+                          ? Icons.location_on_outlined
+                          : Icons.card_giftcard_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      kind == RemoteCatalogKind.points
+                          ? 'Tachos'
+                          : 'Recompensas',
+                    ),
+                    selected: _vm.kind == kind,
+                    onSelected: _vm.loading ? null : (_) => _vm.load(kind),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_vm.loading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppSpacing.md),
+                child: LinearProgressIndicator(
+                  semanticsLabel: 'Cargando catálogo',
                 ),
-                selected: _vm.kind == kind,
-                onSelected: _vm.loading ? null : (_) => _vm.load(kind),
+              ),
+            if (_vm.error case final error?)
+              StateMessage(
+                icon: Icons.error_outline,
+                title: 'No se pudo cargar',
+                message: error,
+                actionLabel: 'Reintentar',
+                onAction: _vm.load,
+              )
+            else if (!_vm.loading && _vm.items.isEmpty)
+              StateMessage(
+                icon: isPoints
+                    ? Icons.location_on_outlined
+                    : Icons.card_giftcard_outlined,
+                title: 'El catálogo está vacío.',
+              )
+            else
+              Column(
+                children: [
+                  for (final item in _vm.items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: AppCard(
+                        onTap: () => _edit(item.id),
+                        child: Row(
+                          children: [
+                            IconBadge(
+                              icon: isPoints
+                                  ? Icons.location_on_outlined
+                                  : Icons.card_giftcard_outlined,
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isPoints
+                                        ? ((item.values['hours'] as String?)
+                                                      ?.isNotEmpty ==
+                                                  true
+                                              ? item.values['hours'] as String
+                                              : 'Tacho registrado')
+                                        : '${item.values['cost'] ?? 0} EcoPuntos',
+                                    style: TextStyle(
+                                      color: palette.textMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            StatusPill(
+                              label: item.enabled ? 'Activo' : 'Desactivado',
+                              icon: item.enabled
+                                  ? Icons.check_rounded
+                                  : Icons.block_rounded,
+                              highlighted: item.enabled,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
           ],
-        ),
-        if (_vm.loading)
-          const LinearProgressIndicator(semanticsLabel: 'Cargando catálogo'),
-        if (_vm.error case final error?) ...[
-          Text(error),
-          TextButton(onPressed: _vm.load, child: const Text('Reintentar')),
-        ] else if (!_vm.loading && _vm.items.isEmpty)
-          const Text('El catálogo está vacío.'),
-        for (final item in _vm.items)
-          ListTile(
-            title: Text(item.title),
-            subtitle: Text(item.enabled ? 'Activo' : 'Desactivado'),
-            trailing: const WebIcon(Icons.chevron_right),
-            onTap: () => _edit(item.id),
-          ),
-      ],
-    ),
-  );
+        );
+      },
+    );
+  }
 }
 
 class ConnectedCatalogForm extends StatefulWidget {
@@ -99,10 +190,14 @@ class ConnectedCatalogForm extends StatefulWidget {
     required this.repository,
     required this.kind,
     this.id,
+    this.asModal = false,
   });
+
   final RemoteCatalogRepository repository;
   final RemoteCatalogKind kind;
   final String? id;
+  final bool asModal;
+
   @override
   State<ConnectedCatalogForm> createState() => _ConnectedCatalogFormState();
 }
@@ -120,6 +215,7 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
   String _category = '';
   String? _validationError;
   bool get _point => widget.kind == RemoteCatalogKind.points;
+
   @override
   void initState() {
     super.initState();
@@ -164,6 +260,7 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
   }
 
   String _text(String field) => _fields[field]!.text.trim();
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _validationError = null);
@@ -203,26 +300,14 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
   }
 
   Future<void> _delete() async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('¿Eliminar del catálogo?'),
-        content: const Text(
-          'Si tiene historial, se desactivará para conservar los registros existentes.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
+    final accepted = await confirmLocal(
+      context,
+      '¿Eliminar del catálogo?',
+      'Si tiene historial, se desactivará para conservar los registros existentes.',
+      'Eliminar',
+      destructive: true,
     );
-    if (!mounted || accepted != true) return;
+    if (!mounted || !accepted) return;
     if (await _vm.delete() && mounted) {
       AppToast.success(
         context,
@@ -258,98 +343,178 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
           : null,
     ),
   );
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _vm,
-    builder: (context, _) => PopScope(
-      canPop: !_vm.working,
-      child: AppPage(
-        title:
-            '${widget.id == null ? 'Nuevo' : 'Editar'} ${_point ? 'tacho' : 'premio'}',
-        simulated: false,
-        showBack: true,
-        bottomAction: _filled && !_vm.missing
-            ? FilledButton(
-                onPressed: _vm.working ? null : _save,
-                child: Text(_vm.working ? 'Guardando…' : 'Guardar'),
-              )
-            : null,
-        children: [
-          if (_vm.loading || _vm.working)
-            const LinearProgressIndicator(
+
+  Widget _buildContent(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_vm.loading || _vm.working)
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.md),
+            child: LinearProgressIndicator(
               semanticsLabel: 'Procesando catálogo',
             ),
-          if (_vm.error case final error?) ...[
-            Text(error),
-            if (!_filled)
-              TextButton(
-                onPressed: _vm.loading ? null : _vm.load,
-                child: const Text('Reintentar'),
-              ),
-          ],
-          if (_vm.missing) const Text('Este elemento ya no existe.'),
-          if (_filled && !_vm.missing)
-            Form(
-              key: _form,
-              child: Column(
-                children: [
-                  if (_validationError case final error?)
-                    Semantics(liveRegion: true, child: Text(error)),
-                  if (_point) ...[
-                    _field('name', 'Nombre', required: true),
-                    _field('note', 'Descripción'),
-                    _field('hours', 'Horario'),
-                    _field('lat', 'Latitud (opcional)', number: true),
-                    _field('lng', 'Longitud (opcional)', number: true),
-                  ] else ...[
-                    _field('title', 'Nombre', required: true),
-                    _field('detail', 'Descripción'),
-                    _field('partner', 'Aliado'),
-                    _field(
-                      'cost',
-                      'Costo en EcoPuntos',
-                      number: true,
-                      required: true,
+          ),
+        if (_vm.error case final error?) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            decoration: BoxDecoration(
+              color: scheme.errorContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(error, style: TextStyle(color: scheme.onErrorContainer)),
+                if (!_filled) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton(
+                    onPressed: _vm.loading ? null : _vm.load,
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (_vm.missing)
+          const StateMessage(
+            icon: Icons.search_off,
+            title: 'Este elemento ya no existe.',
+          ),
+        if (_filled && !_vm.missing)
+          Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_validationError case final error?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        error,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
-                    _field('stock', 'Stock (vacío: sin límite)', number: true),
-                    DropdownButtonFormField<String>(
-                      initialValue: _category,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Categoría'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: '',
-                          child: Text('Sin categoría'),
+                  ),
+                if (_point) ...[
+                  _field('name', 'Nombre', required: true),
+                  _field('note', 'Descripción'),
+                  _field('hours', 'Horario'),
+                  _field('lat', 'Latitud (opcional)', number: true),
+                  _field('lng', 'Longitud (opcional)', number: true),
+                ] else ...[
+                  _field('title', 'Nombre', required: true),
+                  _field('detail', 'Descripción'),
+                  _field('partner', 'Aliado'),
+                  _field(
+                    'cost',
+                    'Costo en EcoPuntos',
+                    number: true,
+                    required: true,
+                  ),
+                  _field('stock', 'Stock (vacío: sin límite)', number: true),
+                  DropdownButtonFormField<String>(
+                    initialValue: _category,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Categoría'),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('Sin categoría'),
+                      ),
+                      for (final entry in _vm.categories.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
                         ),
-                        for (final entry in _vm.categories.entries)
-                          DropdownMenuItem(
-                            value: entry.key,
-                            child: Text(entry.value),
-                          ),
-                      ],
-                      onChanged: _vm.working
-                          ? null
-                          : (value) => setState(() => _category = value ?? ''),
-                    ),
-                  ],
-                  SwitchListTile(
+                    ],
+                    onChanged: _vm.working
+                        ? null
+                        : (value) => setState(() => _category = value ?? ''),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: SwitchListTile(
                     title: const Text('Activo'),
                     value: _enabled,
                     onChanged: _vm.working
                         ? null
                         : (value) => setState(() => _enabled = value),
                   ),
-                  if (widget.id != null)
-                    TextButton.icon(
-                      onPressed: _vm.working ? null : _delete,
-                      icon: const WebIcon(Icons.delete_outline),
-                      label: const Text('Eliminar del catálogo'),
+                ),
+                if (widget.id != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.error,
+                      side: BorderSide(color: scheme.error),
                     ),
+                    onPressed: _vm.working ? null : _delete,
+                    icon: const WebIcon(Icons.delete_outline),
+                    label: const Text('Eliminar del catálogo'),
+                  ),
                 ],
-              ),
+              ],
             ),
-        ],
-      ),
-    ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _vm,
+    builder: (context, _) {
+      final title =
+          '${widget.id == null ? 'Nuevo' : 'Editar'} ${_point ? 'tacho' : 'premio'}';
+      final saveAction = _filled && !_vm.missing
+          ? SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _vm.working ? null : _save,
+                icon: _vm.working
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const WebIcon(Icons.check_rounded),
+                label: Text(_vm.working ? 'Guardando…' : 'Guardar'),
+              ),
+            )
+          : null;
+      final content = _buildContent(context);
+      return PopScope(
+        canPop: !_vm.working,
+        child: widget.asModal
+            ? AppModalSheet(
+                title: title,
+                icon: _point
+                    ? Icons.location_on_outlined
+                    : Icons.card_giftcard_outlined,
+                canClose: !_vm.working,
+                footer: saveAction,
+                child: content,
+              )
+            : AppPage(
+                title: title,
+                simulated: false,
+                showBack: true,
+                bottomAction: saveAction,
+                children: [content],
+              ),
+      );
+    },
   );
 }

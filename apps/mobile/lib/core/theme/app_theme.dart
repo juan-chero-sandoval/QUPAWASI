@@ -269,6 +269,14 @@ abstract final class AppTheme {
           color: palette.text,
         ),
       ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: palette.surface,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: palette.border,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
       dividerTheme: DividerThemeData(color: palette.border, space: 1),
     );
   }
