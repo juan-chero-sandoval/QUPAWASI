@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -36,7 +38,7 @@ class AdminRewardsView extends StatelessWidget {
           showBack: true,
           bottomAction: FilledButton.icon(
             onPressed: () => context.push(AppRoutes.newAdminReward()),
-            icon: const Icon(Icons.add_card_outlined),
+            icon: const WebIcon(Icons.add_card_outlined),
             label: const Text('Nueva recompensa'),
           ),
           children: [

@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -62,7 +64,7 @@ class _RewardsBody extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(
+                    WebIcon(
                       Icons.account_balance_wallet_outlined,
                       color: p.accent,
                       size: 22,
@@ -92,13 +94,13 @@ class _RewardsBody extends StatelessWidget {
         if (!vm.ready && !vm.busy)
           OutlinedButton.icon(
             onPressed: vm.restore,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const WebIcon(Icons.refresh_rounded),
             label: const Text('Recuperar confirmación'),
           ),
         if (vm.pending != null) ...[
           FilledButton.icon(
             onPressed: vm.busy ? null : () => vm.redeem(vm.pending!.rewardId),
-            icon: const Icon(Icons.replay_rounded),
+            icon: const WebIcon(Icons.replay_rounded),
             label: const Text('Reintentar canje pendiente'),
           ),
           TextButton(
@@ -221,7 +223,7 @@ class _RewardsBody extends StatelessWidget {
                                     if (await confirmLocal(
                                       context,
                                       '¿Canjear recompensa?',
-                                      '${reward.title}: se descontarán ${reward.costPoints} puntos. Canje simulado, sin entrega real.',
+                                      '${reward.title}: se descontarán ${reward.costPoints} puntos.',
                                       'Confirmar canje',
                                     )) {
                                       await vm.redeem(reward.id);

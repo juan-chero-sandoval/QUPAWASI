@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_palette.dart';
@@ -62,7 +64,7 @@ class _RankRow extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-            Icon(Icons.eco_outlined, size: 18, color: palette.brand),
+            WebIcon(Icons.eco_outlined, size: 18, color: palette.brand),
             const SizedBox(width: 4),
             Text(
               '$points pts',

@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qupa_wasi/data/local/demo_seed.dart';
+import 'package:qupa_wasi/data/repositories/sqlite_admin_catalog_repository.dart';
+import 'package:qupa_wasi/domain/repositories/admin_catalog_repository.dart';
+import 'package:qupa_wasi/domain/usecases/admin_catalog_use_cases.dart';
 import 'package:qupa_wasi/domain/entities/geo_position.dart';
 import 'package:qupa_wasi/domain/entities/reward.dart';
 import 'package:qupa_wasi/domain/errors/local_data_exception.dart';
@@ -9,6 +12,27 @@ import 'package:qupa_wasi/presentation/admin/admin_reward_form_view_model.dart';
 
 import '../helpers/local_fixture.dart';
 
+class FailingDraftCleanup implements FormDraftRepository {
+  FailingDraftCleanup(this.inner);
+  final FormDraftRepository inner;
+  bool failClear = true;
+  @override
+  Future<Map<String, Object?>?> load(String key) => inner.load(key);
+  @override
+  Future<void> save(String key, Map<String, Object?> values, DateTime at) =>
+      inner.save(key, values, at);
+  @override
+  Future<void> clear(String key) {
+    if (failClear) {
+      throw const LocalDataException(
+        LocalDataError.storage,
+        'Fallo de limpieza',
+      );
+    }
+    return inner.clear(key);
+  }
+}
+
 void main() {
   late LocalFixture f;
   setUp(() async => f = await LocalFixture.open());
@@ -17,13 +41,61 @@ void main() {
   AdminPointFormViewModel pointForm({
     String? id,
     Future<GeoPosition> Function()? locate,
+    FormDraftRepository? drafts,
   }) => AdminPointFormViewModel(
-    admin: f.services.admin!,
+    admin: drafts == null
+        ? f.services.admin!
+        : AdminCatalogUseCases(
+            SqliteAdminCatalogRepository(f.db),
+            SqliteAdminCatalogRepository(f.db),
+            drafts,
+          ),
     entityId: id,
     clock: () => f.now,
     debounce: const Duration(milliseconds: 20),
     locate: locate ?? () async => const GeoPosition(-5.178213, -80.655671),
   );
+
+  test(
+    'descarte fallido conserva la oferta y permite recuperar el borrador',
+    () async {
+      await f.services.admin!.saveDraft('admin-point-new', {
+        'name': 'Pendiente',
+      }, f.now);
+      final drafts = FailingDraftCleanup(SqliteFormDraftRepository(f.db));
+      final vm = pointForm(drafts: drafts);
+      await vm.load();
+      await vm.discardDraft();
+      expect(vm.status, AdminFormStatus.draftOffer);
+      expect(vm.messageIsError, isTrue);
+      vm.continueDraft();
+      expect(vm.name, 'Pendiente');
+      vm.dispose();
+    },
+  );
+
+  test('reintentar limpieza tras crear no crea otro tacho', () async {
+    final drafts = FailingDraftCleanup(SqliteFormDraftRepository(f.db));
+    final vm = pointForm(drafts: drafts);
+    await vm.load();
+    vm
+      ..setName('Tacho único')
+      ..setLatitude('-5.18')
+      ..setLongitude('-80.65');
+    expect(await vm.save(), isFalse);
+    expect(vm.messageIsError, isTrue);
+    expect(vm.status, isNot(AdminFormStatus.editing));
+    drafts.failClear = false;
+    expect(await vm.save(), isTrue);
+    expect(
+      (await f.services.overview.listPoints()).where(
+        (p) => p.name == 'Tacho único',
+      ),
+      hasLength(1),
+    );
+    expect(await drafts.load('admin-point-new'), isNull);
+    vm.dispose();
+  });
 
   AdminRewardFormViewModel rewardForm({String? id}) => AdminRewardFormViewModel(
     admin: f.services.admin!,

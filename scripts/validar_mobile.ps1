@@ -1,6 +1,21 @@
-param()
+param(
+    [switch]$Connected,
+    [switch]$Release,
+    [string]$SupabaseUrl,
+    [string]$SupabasePublishableKey
+)
 
 $ErrorActionPreference = 'Stop'
+if ($Connected) {
+    $projectUri = $null
+    if (-not [Uri]::TryCreate($SupabaseUrl, [UriKind]::Absolute, [ref]$projectUri) -or
+        $projectUri.Scheme -ne 'https' -or [string]::IsNullOrWhiteSpace($projectUri.Host) -or
+        -not $SupabasePublishableKey.StartsWith('sb_publishable_')) {
+        throw 'Modo conectado: proporciona -SupabaseUrl HTTPS y -SupabasePublishableKey publicable. No usar claves administrativas.'
+    }
+} elseif ($SupabaseUrl -or $SupabasePublishableKey) {
+    throw 'Para compilar con Supabase debes indicar -Connected; se evita generar una app local por error.'
+}
 $repoPath = Split-Path -Parent $PSScriptRoot
 $mobilePath = Join-Path $repoPath 'apps/mobile'
 if (-not (Test-Path -LiteralPath (Join-Path $mobilePath 'pubspec.yaml'))) {
@@ -21,7 +36,7 @@ function Assert-Exit([string]$stepName) {
 
 Push-Location -LiteralPath $mobilePath
 try {
-    & flutter pub get
+    & flutter pub get --enforce-lockfile
     Assert-Exit 'flutter pub get'
     & dart run build_runner build
     Assert-Exit 'generacion Drift'
@@ -35,9 +50,22 @@ try {
     Assert-Exit 'flutter analyze'
     & flutter test
     Assert-Exit 'flutter test'
-    & flutter build apk --debug
-    Assert-Exit 'flutter build apk --debug'
-    Write-Output 'OK: formato, analisis, tests y APK debug. Aun falta verificar instalacion/recorrido en Android.'
+    # Release must regenerate the native plugin registry for its build mode;
+    # --no-pub can retain integration_test from the preceding debug tests.
+    $buildMode = if ($Release) { 'release' } else { 'debug' }
+    $buildArgs = @('build', 'apk', "--$buildMode")
+    if (-not $Release) { $buildArgs += '--no-pub' }
+    if ($Connected) {
+        $buildArgs += @(
+            '--dart-define=SUPABASE_TRANSACTIONS=true',
+            "--dart-define=SUPABASE_URL=$SupabaseUrl",
+            "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SupabasePublishableKey"
+        )
+    }
+    & flutter @buildArgs
+    Assert-Exit "flutter build apk --$buildMode"
+    $variant = if ($Connected) { 'Supabase conectado' } else { 'SQLite local' }
+    Write-Output "OK: formato, analisis, tests y APK $buildMode ($variant). Aun falta verificar instalacion/recorrido en Android y servidor si corresponde."
 }
 finally {
     Pop-Location

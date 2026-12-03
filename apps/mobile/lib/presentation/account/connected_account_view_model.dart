@@ -9,6 +9,8 @@ import '../../domain/entities/recycling_point.dart';
 import '../../domain/errors/local_data_exception.dart';
 import '../../domain/policies/nearest_point.dart';
 
+enum AccountSection { profile, activity, rewards, redemptions, points, pending }
+
 class ConnectedAccountViewModel extends ChangeNotifier {
   ConnectedAccountViewModel(this._repository);
 
@@ -25,6 +27,28 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   bool moreRedemptions = false;
   bool _disposed = false;
   String? error;
+  final Map<AccountSection, String> sectionErrors = {};
+
+  String? errorForTab(int tab) {
+    if (error != null) return error;
+    if (sectionErrors[AccountSection.profile] case final failure?)
+      return failure;
+    final sections = switch (tab) {
+      0 || 1 => [AccountSection.activity],
+      2 => [AccountSection.points],
+      3 => [
+        AccountSection.rewards,
+        AccountSection.redemptions,
+        AccountSection.pending,
+      ],
+      _ => <AccountSection>[],
+    };
+    for (final section in sections) {
+      if (sectionErrors[section] case final failure?) return failure;
+    }
+    return null;
+  }
+
   ({RecyclingPoint point, double meters})? nearest;
 
   Future<void> findNearest() => _run(() async {
@@ -56,46 +80,65 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     if (loading || _disposed) return;
     loading = true;
     error = null;
+    sectionErrors.clear();
     _notify();
     try {
-      final (account, recent, catalog, history, locations, pending) = await (
-        _repository.profile(),
-        _repository.activityPage(0),
-        _repository.rewards(),
-        _repository.redemptionsPage(0),
-        _repository.points(),
-        _repository.loadPending(),
-      ).wait;
-      profile = account;
-      activity = recent;
-      rewards = catalog;
-      redemptions = history;
-      points = locations;
-      pendingReward = pending;
-      moreActivity = recent.length == SupabaseAccountRepository.pageSize;
-      moreRedemptions = history.length == SupabaseAccountRepository.pageSize;
-    } on ParallelWaitError<
-      Object?,
-      (
-        AsyncError?,
-        AsyncError?,
-        AsyncError?,
-        AsyncError?,
-        AsyncError?,
-        AsyncError?,
-      )
-    > catch (failure) {
-      final (account, activity, catalog, history, points, pending) =
-          failure.errors;
-      final errors = [account, activity, catalog, history, points, pending];
-      final first = errors.whereType<AsyncError>().firstOrNull?.error;
-      error = accountError(first ?? failure);
-    } catch (failure) {
-      error = accountError(failure);
+      // A failed history request must not hide a valid profile or catalog.
+      await Future.wait([
+        _load(
+          AccountSection.profile,
+          _repository.profile,
+          (value) => profile = value,
+        ),
+        _load(AccountSection.activity, () => _repository.activityPage(0), (
+          value,
+        ) {
+          activity = value;
+          moreActivity = value.length == SupabaseAccountRepository.pageSize;
+        }),
+        _load(
+          AccountSection.rewards,
+          _repository.rewards,
+          (value) => rewards = value,
+        ),
+        _load(
+          AccountSection.redemptions,
+          () => _repository.redemptionsPage(0),
+          (value) {
+            redemptions = value;
+            moreRedemptions =
+                value.length == SupabaseAccountRepository.pageSize;
+          },
+        ),
+        _load(
+          AccountSection.points,
+          _repository.points,
+          (value) => points = value,
+        ),
+        _load(
+          AccountSection.pending,
+          _repository.loadPending,
+          (value) => pendingReward = value,
+        ),
+      ]);
     } finally {
       loading = false;
       _notify();
     }
+  }
+
+  Future<void> _load<T>(
+    AccountSection section,
+    Future<T> Function() read,
+    void Function(T) assign,
+  ) async {
+    try {
+      final value = await read();
+      if (!_disposed) assign(value);
+    } catch (failure) {
+      if (!_disposed) sectionErrors[section] = accountError(failure);
+    }
+    _notify();
   }
 
   Future<void> nextPage({required bool redemptionsOnly}) => _run(() async {

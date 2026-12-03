@@ -12,11 +12,16 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_page.dart';
 import '../../data/preferences/shared_preferences_repository.dart';
 import '../../data/remote/supabase_account_repository.dart';
+import '../../data/remote/supabase_catalog_repository.dart';
+import '../../domain/entities/remote_catalog.dart';
+import '../../domain/policies/institutional_account_policy.dart';
 import '../common/connection_view_model.dart';
 import '../settings/app_settings_view_model.dart';
 import 'connected_account_view_model.dart';
 import 'connected_pages.dart';
 import 'connected_sign_in.dart';
+import 'google_account_auth.dart';
+import 'institutional_account_gate.dart';
 
 class ConnectedApp extends StatelessWidget {
   const ConnectedApp._({required this.client, required this.settings});
@@ -43,7 +48,10 @@ class ConnectedApp extends StatelessWidget {
         publishableKey: key,
         debug: false,
         authOptions: FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce,
+          detectSessionInUriPredicate: GoogleAccountAuth.isCallback,
           localStorage: _SecureSession('qupawasi.auth.${uri.host}'),
+          pkceAsyncStorage: _SecurePkce('qupawasi.pkce.${uri.host}'),
         ),
       );
       final settings = AppSettingsViewModel(
@@ -76,33 +84,47 @@ class ConnectedApp extends StatelessWidget {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
           home: id == null
-              ? ConnectedSignIn(auth: client.auth)
-              : MultiProvider(
-                  providers: [
-                    ChangeNotifierProvider(
-                      create: (_) {
-                        final internet = InternetConnection();
-                        return ConnectionViewModel(
-                          changes: internet.onStatusChange.map(
-                            (status) => status == InternetStatus.connected,
-                          ),
-                          check: () => internet.hasInternetAccess,
-                        );
-                      },
+              ? ConnectedSignIn(
+                  googleSignIn: () => GoogleAccountAuth.signIn(client.auth),
+                  authError: snapshot.hasError
+                      ? InstitutionalAccountPolicy.signInError
+                      : null,
+                )
+              : InstitutionalAccountGate(
+                  email: client.auth.currentUser?.email,
+                  onSignOut: () =>
+                      client.auth.signOut(scope: SignOutScope.local),
+                  builder: (context) => MultiProvider(
+                    providers: [
+                      Provider<RemoteCatalogRepository>(
+                        create: (_) => SupabaseCatalogRepository(client, id),
+                      ),
+                      ChangeNotifierProvider(
+                        create: (_) {
+                          final internet = InternetConnection();
+                          return ConnectionViewModel(
+                            changes: internet.onStatusChange.map(
+                              (status) => status == InternetStatus.connected,
+                            ),
+                            check: () => internet.hasInternetAccess,
+                          );
+                        },
+                      ),
+                      ChangeNotifierProvider(
+                        create: (_) {
+                          final viewModel = ConnectedAccountViewModel(
+                            SupabaseAccountRepository(client, id),
+                          );
+                          unawaited(viewModel.refresh());
+                          return viewModel;
+                        },
+                      ),
+                    ],
+                    child: ConnectedPages(
+                      settings: settings,
+                      onSignOut: () =>
+                          client.auth.signOut(scope: SignOutScope.local),
                     ),
-                    ChangeNotifierProvider(
-                      create: (_) {
-                        final viewModel = ConnectedAccountViewModel(
-                          SupabaseAccountRepository(client, id),
-                        );
-                        unawaited(viewModel.refresh());
-                        return viewModel;
-                      },
-                    ),
-                  ],
-                  child: ConnectedPages(
-                    settings: settings,
-                    onSignOut: client.auth.signOut,
                   ),
                 ),
         ),
@@ -132,6 +154,21 @@ class _SecureSession extends LocalStorage {
 
   @override
   Future<void> removePersistedSession() => _storage.delete(key: key);
+}
+
+class _SecurePkce extends GotrueAsyncStorage {
+  const _SecurePkce(this.prefix);
+  final String prefix;
+  static const _storage = FlutterSecureStorage();
+  @override
+  Future<String?> getItem({required String key}) =>
+      _storage.read(key: '$prefix.$key');
+  @override
+  Future<void> setItem({required String key, required String value}) =>
+      _storage.write(key: '$prefix.$key', value: value);
+  @override
+  Future<void> removeItem({required String key}) =>
+      _storage.delete(key: '$prefix.$key');
 }
 
 class _ConfigurationError extends StatelessWidget {

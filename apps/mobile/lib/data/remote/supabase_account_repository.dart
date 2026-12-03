@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/entities/geo_position.dart';
+import '../../domain/policies/institutional_account_policy.dart';
 
 typedef AccountRow = Map<String, dynamic>;
 
@@ -39,6 +40,9 @@ class SupabaseAccountRepository {
     if (_client.auth.currentUser?.id != userId) {
       throw const AccountFailure('Inicia sesión para continuar.');
     }
+    if (!InstitutionalAccountPolicy.allows(_client.auth.currentUser?.email)) {
+      throw const AccountFailure(InstitutionalAccountPolicy.signInError);
+    }
   }
 
   Future<T> _request<T>(Future<T> Function() request) async {
@@ -50,7 +54,7 @@ class SupabaseAccountRepository {
     final row = await _client
         .from('profiles')
         .select(
-          'id,full_name,faculty,school,points,lifetime_points,streak_days,totals',
+          'id,full_name,faculty,school,points,lifetime_points,streak_days,totals,role',
         )
         .eq('id', userId)
         .maybeSingle();
@@ -212,7 +216,7 @@ String accountError(Object error) => switch (error) {
   PostgrestException(code: 'P0001', :final message) => message,
   PostgrestException(code: '42501') =>
     'Tu cuenta no tiene acceso a esta operación.',
-  PostgrestException(code: 'PGRST202') =>
-    'El servidor aún no tiene la actualización móvil.',
+  PostgrestException(code: 'PGRST202' || 'PGRST204' || '42703') =>
+    'No se pudo cargar la información. Intenta nuevamente.',
   _ => 'No se pudo conectar con Q’UPA WASI. Reintenta.',
 };

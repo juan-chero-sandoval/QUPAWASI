@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -69,7 +71,7 @@ class _BodyState extends State<_Body> {
       bottomAction: receipt == null
           ? FilledButton.icon(
               onPressed: scanning || vm.busy ? null : scan,
-              icon: const Icon(Icons.qr_code_scanner_rounded),
+              icon: const WebIcon(Icons.qr_code_scanner_rounded),
               label: const Text('Escanear QR'),
             )
           : FilledButton.icon(
@@ -85,7 +87,7 @@ class _BodyState extends State<_Body> {
                         AppToast.error(context, vm.error!);
                       }
                     },
-              icon: const Icon(Icons.check_rounded),
+              icon: const WebIcon(Icons.check_rounded),
               label: Text(vm.busy ? 'Guardando…' : 'Confirmar reciclaje'),
             ),
       children: [
@@ -174,7 +176,7 @@ class _BodyState extends State<_Body> {
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: vm.busy ? null : vm.clear,
-            icon: const Icon(Icons.qr_code_scanner_rounded),
+            icon: const WebIcon(Icons.qr_code_scanner_rounded),
             label: const Text('Leer otro QR'),
           ),
         ],
@@ -247,7 +249,7 @@ class _ReceiptLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(child: Icon(icon, size: 20, color: p.brand)),
+          ExcludeSemantics(child: WebIcon(icon, size: 20, color: p.brand)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

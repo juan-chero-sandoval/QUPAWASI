@@ -1,11 +1,52 @@
 # Q'UPA WASI
 
-Prototipo Android de reciclaje universitario UNP que funciona sin conexión.
-**EcoPuntos y canjes simulados**, sin login remoto ni backend. Alta mediante
-QR del tacho, historial SQLite y preferencias persistentes. Mapa del catálogo
-con GPS/proximidad y mapa base opcional con internet. Sin botón Sugerencias.
+App Android de reciclaje universitario UNP con dos variantes: **conectada C06**,
+con login Supabase Auth, historial, saldo y canjes del servidor; y **académica
+offline**, con SQLite y EcoPuntos/canjes simulados. Los datos de simulación no
+se acreditan como saldo remoto. El build predeterminado conserva la variante
+académica. La activación conectada requiere configurar el proyecto y comprobar
+el despliegue de las migraciones C05/C06; tener el código no demuestra esa activación.
 Consulta [contrato QR/catálogo](docs/QR_Y_UBICACIONES.md) y
 [plan C01](prps/C01-QR-MAPA-CONEXION.md).
+
+## Validar y compilar con login
+
+Después de aplicar y verificar el contrato del servidor descrito en la
+[entrega C05](docs/entregas/C05.md), ejecutar desde la raíz con la URL y clave
+publicable del proyecto autorizado (nunca una clave administrativa):
+
+```powershell
+powershell -File scripts/validar_mobile.ps1 -Connected -SupabaseUrl https://TU-PROYECTO.supabase.co -SupabasePublishableKey sb_publishable_REEMPLAZAR
+```
+
+El script detiene la compilación si falta configuración o falla cualquier
+verificación. Incluye `SUPABASE_TRANSACTIONS=true`; pasar solo URL/clave no
+activa el login. Sin `-Connected`, valida y compila SQLite. Para el estado de la
+recuperación y las pruebas reales, ver [C06](docs/entregas/C06.md).
+
+## Servidor y firma release de C06
+
+`scripts/preparar_sql_mobile.ps1` genera
+`artifacts/c06-despliegue/aplicar-mobile.sql`, una transacción con preflight.
+Revisar y autorizar antes de aplicarla al proyecto alojado. Se conservan los
+accesos que usa la web desplegada; su alta manual existente permanece bajo las
+reglas originales del servidor. El móvil usa capturas por UUID. Esto no acredita
+una verificación física del depósito en el flujo manual web.
+
+`scripts/validar_servidor_local.ps1` prueba los contratos en PostgreSQL 18 local
+con esquema sintético; no se conecta a Supabase ni sustituye su aceptación.
+
+`scripts/preparar_firma_android.ps1` genera una identidad privada solo si no
+existe configuración previa. Conservar una copia privada de
+`apps/mobile/android/key.properties` y del keystore referenciado; ambos están
+excluidos de Git. Release exige esa configuración. Desde `apps/mobile`, compilar
+con `flutter build apk --release` y los mismos tres `--dart-define` del
+modo conectado. La firma release es distinta de debug; no desinstalar una app
+con datos para resolver una incompatibilidad de firma.
+
+El validador admite `-Release` junto con `-Connected` para generar esa variante
+después de los checks. En release se permite regenerar el registro de plugins;
+`--no-pub` puede conservar `integration_test` del build debug anterior.
 
 ## Ejecutar desde un clon limpio
 
@@ -29,7 +70,7 @@ Las integraciones deben ejecutarse en un emulador dedicado **sin datos personale
 
 | Componente | Versión |
 | --- | --- |
-| App / applicationId | 0.3.0+3 / `pe.edu.unp.qupawasi` |
+| App / applicationId | 0.4.0+4 / `pe.edu.unp.qupawasi` |
 | Flutter / Dart | 3.47.8 / 3.13.7 |
 | Gradle / AGP / Kotlin | 9.3.1 / 9.1.0 / 2.4.0 |
 | Android min / compile / target | 24 / 36 / 36 |
@@ -37,7 +78,7 @@ Las integraciones deben ejecutarse en un emulador dedicado **sin datos personale
 | Shared Preferences / Provider / go_router | 2.5.6 / 6.1.5+1 / 18.1.1 |
 | drift_dev / build_runner | 2.35.2 / 2.17.1 |
 
-`apps/mobile/pubspec.lock` conserva todas las versiones y hashes. Java de CI: Temurin 21; el entorno local efectivo se registra en F05. APK debug: `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`; hash, certificado y prueba de instalación en F05. No se versionan binarios ni claves. La configuración release heredada usa firma debug; **no es firma de producción**.
+`apps/mobile/pubspec.lock` conserva todas las versiones y hashes. Java de CI: Temurin 21; el entorno local efectivo se registra en F05. APK debug: `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`; hash, certificado y prueba de instalación en F05. No se versionan binarios ni claves. C06 exige una firma privada para release; el estado de verificación de cada artefacto consta en su entrega.
 
 ## Arquitectura y datos
 

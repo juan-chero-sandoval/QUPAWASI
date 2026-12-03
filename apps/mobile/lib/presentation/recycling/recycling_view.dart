@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -68,7 +70,7 @@ class _RecyclingBodyState extends State<_RecyclingBody> {
       children: [
         FilledButton.icon(
           onPressed: () => context.go(AppRoutes.newRecord()),
-          icon: const Icon(Icons.qr_code_scanner_rounded),
+          icon: const WebIcon(Icons.qr_code_scanner_rounded),
           label: const Text('Nuevo registro'),
         ),
         if (viewModel.pendingDraft case final draft?
@@ -188,7 +190,7 @@ class _RecordTile extends StatelessWidget {
             '+${record.earnedPoints}',
             style: TextStyle(color: palette.brand, fontWeight: FontWeight.w800),
           ),
-          const Icon(Icons.chevron_right),
+          const WebIcon(Icons.chevron_right),
         ],
       ),
     );

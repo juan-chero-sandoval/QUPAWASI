@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -131,7 +133,7 @@ class _PointFormState extends State<_PointForm> {
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.my_location),
+                : const WebIcon(Icons.my_location),
             label: Text(
               vm.locating ? 'Obteniendo ubicación…' : 'Usar mi ubicación',
             ),

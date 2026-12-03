@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -230,7 +232,7 @@ class _Wizard extends StatelessWidget {
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.check),
+                          : const WebIcon(Icons.check),
                       label: Text(
                         viewModel.isEditing
                             ? 'Guardar cambios'
@@ -277,7 +279,7 @@ class _StepHeader extends StatelessWidget {
                       ? palette.onBrandStrong
                       : palette.textMuted,
                   child: index < current
-                      ? const Icon(Icons.check, size: 16)
+                      ? const WebIcon(Icons.check, size: 16)
                       : Text('${index + 1}'),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -320,7 +322,7 @@ class _PointStep extends StatelessWidget {
             icon: Icons.place_outlined,
             title: point.name,
             subtitle:
-                '${point.description} · Ocupación de demostración '
+                '${point.description} · Ocupación '
                 '${point.occupancy}%',
             onTap: () => viewModel.selectPoint(point.id),
           ),
@@ -519,7 +521,7 @@ class _SelectableCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(
+                WebIcon(
                   selected
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked,
@@ -546,7 +548,7 @@ class _FieldError extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Row(
         children: [
-          Icon(Icons.error_outline, size: 16, color: color),
+          WebIcon(Icons.error_outline, size: 16, color: color),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: Text(message, style: TextStyle(color: color)),

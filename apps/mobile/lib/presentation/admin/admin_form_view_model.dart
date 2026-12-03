@@ -13,6 +13,7 @@ enum AdminFormStatus {
   loadError,
   editing,
   saving,
+  cleanupPending,
 }
 
 enum DeleteOutcome { deleted, inUse, failed }
@@ -112,8 +113,11 @@ abstract class AdminFormViewModel<T> extends ChangeNotifier {
   }
 
   Future<void> discardDraft() async {
-    await _enqueue(() => admin.clearDraft(draftKey));
-    _startEditing();
+    if (await _enqueue(() => admin.clearDraft(draftKey))) {
+      _startEditing();
+    } else {
+      _notify();
+    }
   }
 
   void _startEditing() {
@@ -151,21 +155,26 @@ abstract class AdminFormViewModel<T> extends ChangeNotifier {
     _enqueue(() => admin.saveDraft(draftKey, values, stamp));
   }
 
-  Future<void> _enqueue(Future<void> Function() action) {
+  Future<bool> _enqueue(Future<void> Function() action) {
+    var succeeded = true;
     _queue = _queue.then((_) async {
       try {
         await action();
       } on LocalDataException catch (error) {
+        succeeded = false;
         _dirty = true;
         _toast('No se pudo guardar el borrador: ${error.message}', error: true);
       }
     });
-    return _queue;
+    return _queue.then((_) => succeeded);
   }
 
   /// Guarda en SQLite. Devuelve `true` solo si la escritura se confirmó;
   /// mientras guarda ignora nuevos toques (un doble tap = una operación).
   Future<bool> save() async {
+    if (_status == AdminFormStatus.cleanupPending) {
+      return _finishSavedDraft();
+    }
     if (_status != AdminFormStatus.editing) return false;
     message = null;
     if (!validate()) {
@@ -179,15 +188,31 @@ abstract class AdminFormViewModel<T> extends ChangeNotifier {
       _autosave = false;
       _timer?.cancel();
       _dirty = false;
-      await _enqueue(() => admin.clearDraft(draftKey));
-      _toast(isEditing ? 'Cambios guardados' : 'Creado correctamente');
-      _setStatus(AdminFormStatus.editing);
-      return true;
+      return await _finishSavedDraft();
     } on LocalDataException catch (error) {
       _toast(error.message, error: true);
       _setStatus(AdminFormStatus.editing);
       return false;
     }
+  }
+
+  // The entity is already committed. A retry only cleans up its draft;
+  // it must never repeat create/update or offer editable unsaved fields.
+  Future<bool> _finishSavedDraft() async {
+    _setStatus(AdminFormStatus.saving);
+    final cleared = await _enqueue(() => admin.clearDraft(draftKey));
+    if (!cleared) {
+      _toast(
+        'Los datos ya están guardados. Reintenta la limpieza del borrador.',
+        error: true,
+      );
+      _setStatus(AdminFormStatus.cleanupPending);
+      return false;
+    }
+    _dirty = false;
+    _toast(isEditing ? 'Cambios guardados' : 'Creado correctamente');
+    _setStatus(AdminFormStatus.editing);
+    return true;
   }
 
   /// Elimina si no tiene historial. Con historial devuelve [DeleteOutcome.inUse]

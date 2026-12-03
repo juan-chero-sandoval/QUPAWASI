@@ -1,6 +1,19 @@
 -- C05. Run against the schema exported by the project before enabling mobile writes.
 begin;
 
+-- Do not rely only on the phone's account gate. This signed claim comes from
+-- Supabase Auth; user_metadata is deliberately not consulted.
+create function public.mobile_user_id() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or coalesce(auth.jwt()->>'email','') !~* '^[^@[:space:]]+@alumnos[.]unp[.]edu[.]pe$' then
+    raise exception 'Inicia sesión con tu cuenta institucional.' using errcode='42501';
+  end if;
+  return auth.uid();
+end;
+$$;
+revoke all on function public.mobile_user_id() from public, anon, authenticated;
+
 alter table public.activity
   add column point_id text references public.recycle_points(id) on delete set null,
   add column capture_id uuid unique,
@@ -29,16 +42,13 @@ revoke execute on function public._apply_recycling_credit(uuid, text, jsonb, pub
   from public, anon, authenticated;
 revoke execute on function public.consume_device_capture(uuid)
   from public, anon, authenticated;
--- QR captures are the authoritative source for regular accounts.
-revoke execute on function public.register_recycling(jsonb, text, public.activity_source, double precision, double precision)
-  from public, anon, authenticated;
+-- Keep the deployed web's register_recycling contract and pending capture
+-- SELECT policy. The web still uses both; removing them needs a coordinated
+-- web release. Mobile credits use the exact-ID claim procedure below.
 revoke insert, update, delete, truncate on public.activity, public.device_captures
   from public, anon, authenticated;
 revoke insert, delete, truncate on public.redemptions from public, anon, authenticated;
 revoke update on public.redemptions from public, anon;
-drop policy "device_captures: select pending" on public.device_captures;
-create policy "device_captures: admin read"
-  on public.device_captures for select to authenticated using (public.is_admin());
 
 create or replace function public.submit_device_capture(
   p_point_id text, p_device_secret text, p_items jsonb, p_raw_label text default null
@@ -75,7 +85,7 @@ returns table(id uuid, point_id text, point_name text, items jsonb, created_at t
 language plpgsql stable security definer set search_path = ''
 as $function$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := public.mobile_user_id();
 begin
   if v_user is null then
     raise exception 'Inicia sesión' using errcode = '42501';
@@ -99,7 +109,7 @@ create or replace function public.claim_device_capture(
 language plpgsql security definer set search_path = ''
 as $function$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := public.mobile_user_id();
   v_capture public.device_captures;
   v_entry public.activity;
 begin
@@ -140,11 +150,11 @@ language plpgsql security definer set search_path = ''
 as $function$
 declare
   v_entry public.activity;
+  v_user uuid := public.mobile_user_id();
 begin
-  if auth.uid() is null then raise exception 'Inicia sesión' using errcode = '42501'; end if;
   if p_note is null or char_length(p_note) > 200 then raise exception 'La nota admite hasta 200 caracteres.'; end if;
   update public.activity set note = btrim(p_note)
-    where id = p_activity_id and user_id = auth.uid() and type = 'recycle'
+    where id = p_activity_id and user_id = v_user and type = 'recycle'
     returning * into v_entry;
   if not found then raise exception 'Registro no encontrado.'; end if;
   return v_entry;
@@ -156,7 +166,7 @@ returns public.redemptions
 language plpgsql security definer set search_path = ''
 as $function$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := public.mobile_user_id();
   v_balance integer;
   v_reward public.rewards;
   v_redemption public.redemptions;
@@ -211,7 +221,7 @@ returns public.redemptions
 language plpgsql security definer set search_path = ''
 as $function$
 declare
-  v_user uuid := auth.uid();
+  v_user uuid := public.mobile_user_id();
   v_redemption public.redemptions;
 begin
   if v_user is null then raise exception 'Inicia sesión' using errcode = '42501'; end if;

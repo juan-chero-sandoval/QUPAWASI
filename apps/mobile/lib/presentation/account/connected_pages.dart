@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../data/remote/supabase_account_repository.dart';
 import '../../domain/entities/app_preferences.dart';
+import '../../domain/entities/remote_catalog.dart';
 import '../../domain/entities/recycling_statistics.dart';
 import '../common/connection_view_model.dart';
 import '../home/widgets/points_summary_card.dart';
@@ -18,6 +21,7 @@ import '../recycling/qr_camera_view.dart';
 import '../settings/app_settings_view_model.dart';
 import '../shell/app_shell.dart';
 import 'connected_account_view_model.dart';
+import 'connected_catalog_view.dart';
 
 class ConnectedPages extends StatefulWidget {
   const ConnectedPages({
@@ -206,7 +210,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
       if (offline) const Text('Sin conexión'),
       if (account.loading || account.working || _scanning)
         const LinearProgressIndicator(semanticsLabel: 'Cargando'),
-      if (account.error case final error?)
+      if (account.errorForTab(_tab) case final error?)
         Semantics(
           liveRegion: true,
           child: AppCard(
@@ -216,7 +220,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
                 Text(error),
                 TextButton(
                   onPressed: canAct ? account.refresh : null,
-                  child: const Text('Actualizar'),
+                  child: const Text('Reintentar'),
                 ),
               ],
             ),
@@ -245,18 +249,18 @@ class _ConnectedPagesState extends State<ConnectedPages>
               IconButton(
                 tooltip: 'Cerrar sesión',
                 onPressed: account.working || _signingOut ? null : _signOut,
-                icon: const Icon(Icons.logout),
+                icon: const WebIcon(Icons.logout),
               ),
             IconButton(
               tooltip: 'Actualizar',
               onPressed: canAct ? account.refresh : null,
-              icon: const Icon(Icons.refresh),
+              icon: const WebIcon(Icons.refresh),
             ),
           ],
           bottomAction: _tab == 1 && account.profile != null
               ? FilledButton.icon(
                   onPressed: canAct ? _scan : null,
-                  icon: const Icon(Icons.qr_code_scanner),
+                  icon: const WebIcon(Icons.qr_code_scanner),
                   label: const Text('Escanear QR del tacho'),
                 )
               : null,
@@ -309,7 +313,10 @@ class _ConnectedPagesState extends State<ConnectedPages>
         },
       ),
       const SectionHeader(title: 'Actividad reciente'),
-      if (account.activity.isEmpty) const Text('Aún no tienes movimientos.'),
+      if (account.activity.isEmpty &&
+          !account.loading &&
+          !account.sectionErrors.containsKey(AccountSection.activity))
+        const Text('Aún no tienes movimientos.'),
       for (final row in account.activity.take(5))
         ListTile(
           title: Text(_activityTitle(row)),
@@ -322,18 +329,20 @@ class _ConnectedPagesState extends State<ConnectedPages>
     final records = account.activity.where((row) => row['type'] == 'recycle');
     return [
       const SectionHeader(title: 'Mis depósitos'),
-      if (records.isEmpty)
+      if (records.isEmpty &&
+          !account.loading &&
+          !account.sectionErrors.containsKey(AccountSection.activity))
         const Text('Aún no hay depósitos en esta página del historial.'),
       for (final record in records)
         AppCard(
           child: ListTile(
-            leading: const Icon(Icons.recycling),
+            leading: const WebIcon(Icons.recycling),
             title: Text(_activityTitle(record)),
             subtitle: Text(_items(record['items'])),
             trailing: IconButton(
               tooltip: 'Ver depósito y editar nota',
               onPressed: canAct ? () => _edit(record['id'] as String) : null,
-              icon: const Icon(Icons.edit_note),
+              icon: const WebIcon(Icons.edit_note),
             ),
           ),
         ),
@@ -367,7 +376,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
     return [
       OutlinedButton.icon(
         onPressed: canAct && mapped.isNotEmpty ? account.findNearest : null,
-        icon: const Icon(Icons.my_location),
+        icon: const WebIcon(Icons.my_location),
         label: const Text('Buscar el tacho más cercano'),
       ),
       if (nearest != null && center?['id'] == nearest.point.id)
@@ -397,7 +406,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
                         point: coords(point),
                         child: Tooltip(
                           message: point['name'] as String,
-                          child: const Icon(Icons.location_on, size: 32),
+                          child: const WebIcon(Icons.location_on, size: 32),
                         ),
                       ),
                   ],
@@ -417,7 +426,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
       for (final point in points)
         AppCard(
           child: ListTile(
-            leading: const Icon(Icons.place_outlined),
+            leading: const WebIcon(Icons.place_outlined),
             title: Text(point['name'] as String),
             subtitle: Text(
               [point['hours'], point['note']].whereType<String>().join('\n'),
@@ -427,7 +436,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
               onPressed: canAct
                   ? () => _scan(pointId: point['id'] as String)
                   : null,
-              icon: const Icon(Icons.qr_code_scanner),
+              icon: const WebIcon(Icons.qr_code_scanner),
             ),
           ),
         ),
@@ -554,6 +563,23 @@ class _ConnectedPagesState extends State<ConnectedPages>
   ];
 
   List<Widget> _profile(ConnectedAccountViewModel account) => [
+    if (account.profile?['role'] == 'admin')
+      ListTile(
+        leading: const WebIcon(Icons.admin_panel_settings_outlined),
+        title: const Text('Administrar tachos y recompensas'),
+        trailing: const WebIcon(Icons.chevron_right),
+        onTap: () async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              settings: const RouteSettings(name: '/admin'),
+              builder: (_) => ConnectedCatalogView(
+                repository: context.read<RemoteCatalogRepository>(),
+              ),
+            ),
+          );
+          if (mounted) await account.refresh();
+        },
+      ),
     AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

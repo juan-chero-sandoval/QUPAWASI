@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -134,9 +136,8 @@ class ProfileView extends StatelessWidget {
           child: Column(
             children: [
               SwitchListTile(
-                secondary: const Icon(Icons.admin_panel_settings_outlined),
+                secondary: const WebIcon(Icons.admin_panel_settings_outlined),
                 title: const Text('Modo administrador'),
-                subtitle: const Text('Simulado · sin cuenta'),
                 value: settings.adminMode,
                 onChanged: settings.isSaving
                     ? null
@@ -145,16 +146,16 @@ class ProfileView extends StatelessWidget {
               if (settings.adminMode) ...[
                 const Divider(indent: 16, endIndent: 16),
                 ListTile(
-                  leading: const Icon(Icons.location_on_outlined),
+                  leading: const WebIcon(Icons.location_on_outlined),
                   title: const Text('Tachos'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const WebIcon(Icons.chevron_right),
                   onTap: () => context.push(AppRoutes.adminPoints),
                 ),
                 const Divider(indent: 16, endIndent: 16),
                 ListTile(
-                  leading: const Icon(Icons.card_giftcard_outlined),
+                  leading: const WebIcon(Icons.card_giftcard_outlined),
                   title: const Text('Recompensas'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const WebIcon(Icons.chevron_right),
                   onTap: () => context.push(AppRoutes.adminRewards),
                 ),
               ],
@@ -169,7 +170,7 @@ class ProfileView extends StatelessWidget {
               for (final (index, level) in levels.indexed) ...[
                 if (index > 0) const Divider(indent: 16, endIndent: 16),
                 ListTile(
-                  leading: Icon(level.icon, color: palette.brand),
+                  leading: WebIcon(level.icon, color: palette.brand),
                   title: Text(
                     level.name,
                     style: const TextStyle(fontWeight: FontWeight.w700),
@@ -249,9 +250,9 @@ class ProfileView extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.leaderboard_outlined),
+                leading: const WebIcon(Icons.leaderboard_outlined),
                 title: const Text('Ranking'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const WebIcon(Icons.chevron_right),
                 onTap: () => context.push(AppRoutes.ranking),
               ),
               if (supabase != null) ...[
@@ -312,7 +313,7 @@ class _ProfileHeader extends StatelessWidget {
             tooltip: 'Editar alias',
             onPressed: onEdit,
             color: onCard,
-            icon: const Icon(Icons.edit_outlined),
+            icon: const WebIcon(Icons.edit_outlined),
           ),
         ],
       ),

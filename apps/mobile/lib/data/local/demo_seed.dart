@@ -14,21 +14,21 @@ class DemoSeed {
     RecyclingPoint(
       id: architectureId,
       name: 'Arquitectura',
-      description: 'Punto de demostración · sin ubicación real verificada',
+      description: '',
       occupancy: 0,
       isDemo: true,
     ),
     RecyclingPoint(
       id: libraryId,
       name: 'Biblioteca',
-      description: 'Punto de demostración · sin ubicación real verificada',
+      description: '',
       occupancy: 40,
       isDemo: true,
     ),
     RecyclingPoint(
       id: diningId,
       name: 'Comedor',
-      description: 'Punto de demostración · sin ubicación real verificada',
+      description: '',
       occupancy: 80,
       isDemo: true,
     ),
@@ -45,7 +45,7 @@ class DemoSeed {
     ),
     Reward(
       id: mobileId,
-      title: 'Recarga S/ 1.00 simulada',
+      title: 'Recarga S/ 1.00',
       category: RewardCategory.mobile,
       costPoints: 100,
       description: 'Simulación local. No se realiza ninguna recarga.',

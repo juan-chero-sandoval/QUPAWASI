@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -6,7 +8,7 @@ import '../../app/routes.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
-import '../../core/widgets/simulation_chip.dart';
+import '../../core/widgets/connection_status_chip.dart';
 import '../../core/widgets/state_message.dart';
 import '../common/user_avatar.dart';
 import '../settings/app_settings_view_model.dart';
@@ -59,7 +61,7 @@ class HomeView extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SimulationChip(),
+                    const ConnectionStatusChip(),
                   ],
                 ),
                 Row(
@@ -104,7 +106,7 @@ class HomeView extends StatelessWidget {
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
-                      Icon(Icons.chevron_right),
+                      WebIcon(Icons.chevron_right),
                     ],
                   ),
                 ),

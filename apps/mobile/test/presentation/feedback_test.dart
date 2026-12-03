@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qupa_wasi/core/theme/app_theme.dart';
 import 'package:qupa_wasi/core/widgets/app_toast.dart';
-import 'package:qupa_wasi/core/widgets/simulation_chip.dart';
+import 'package:qupa_wasi/core/widgets/connection_status_chip.dart';
 
 /// Pantalla mínima con el tema de la app para probar componentes aislados.
 Widget host(Widget child) => MaterialApp(
@@ -130,22 +130,15 @@ void main() {
     expect(find.text('Saldo insuficiente'), findsNothing);
   });
 
-  testWidgets('el chip de simulación explica por qué al tocarlo', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host(const SimulationChip()));
-    expect(find.text('Simulado'), findsOneWidget);
-    expect(
-      tester.getSize(find.byType(InkWell)).height,
-      greaterThanOrEqualTo(48),
-      reason: 'área táctil mínima',
-    );
-
-    await tester.tap(find.byType(SimulationChip));
-    await tester.pumpAndSettle();
-    expect(find.text(SimulationChip.message), findsWidgets);
-    expect(find.textContaining('nadie verifica el depósito'), findsOneWidget);
-  });
+  testWidgets(
+    'no presenta avisos ni explicaciones cuando no hay fallo de red',
+    (tester) async {
+      await tester.pumpWidget(host(const ConnectionStatusChip()));
+      expect(find.textContaining('Simulado'), findsNothing);
+      expect(find.textContaining('nadie verifica el depósito'), findsNothing);
+      expect(find.byType(InkWell), findsNothing);
+    },
+  );
 
   testWidgets('con movimiento reducido el toast aparece sin animación', (
     tester,
