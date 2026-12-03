@@ -7,7 +7,7 @@ class HomeSummary {
     levelName: stats.level.label,
     levelProgress: stats.levelProgress,
     nextLevelText: stats.nextLevel == null
-        ? 'Nivel máximo de demostración'
+        ? 'Nivel máximo'
         : 'Te faltan ${stats.pointsToNextLevel} pts para ${stats.nextLevel!.label}',
     petBottles: stats.petCount,
     cans: stats.aluminumCount,

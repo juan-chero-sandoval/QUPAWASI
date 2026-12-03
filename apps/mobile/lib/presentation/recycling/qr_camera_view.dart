@@ -1,9 +1,11 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../../core/widgets/simulation_chip.dart';
+import '../../core/widgets/connection_status_chip.dart';
 
 class QrCameraView extends StatefulWidget {
   const QrCameraView({super.key, this.simulated = true});
@@ -63,7 +65,7 @@ class _QrCameraViewState extends State<QrCameraView>
     appBar: AppBar(
       title: const Text('Escanear QR'),
       actions: [
-        if (widget.simulated) const SimulationChip(),
+        if (widget.simulated) const ConnectionStatusChip(),
         const SizedBox(width: 8),
       ],
     ),
@@ -103,7 +105,7 @@ class _QrCameraViewState extends State<QrCameraView>
                 setState(() => error = null);
                 unawaited(start());
               },
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const WebIcon(Icons.refresh_rounded),
               label: const Text('Reintentar cámara'),
             ),
           ),

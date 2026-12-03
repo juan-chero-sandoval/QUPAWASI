@@ -1,3 +1,5 @@
+import 'web_icon.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -187,7 +189,7 @@ class _ToastViewState extends State<_ToastView>
                         child: Row(
                           children: [
                             ExcludeSemantics(
-                              child: Icon(icon, color: iconColor, size: 24),
+                              child: WebIcon(icon, color: iconColor, size: 24),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -205,7 +207,10 @@ class _ToastViewState extends State<_ToastView>
                               tooltip: 'Cerrar aviso',
                               onPressed: _close,
                               color: foreground,
-                              icon: const Icon(Icons.close_rounded, size: 20),
+                              icon: const WebIcon(
+                                Icons.close_rounded,
+                                size: 20,
+                              ),
                             ),
                           ],
                         ),

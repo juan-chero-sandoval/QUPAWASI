@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -8,7 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/mascot.dart';
 import '../../core/widgets/app_toast.dart';
-import '../../core/widgets/simulation_chip.dart';
+import '../../core/widgets/connection_status_chip.dart';
 import '../settings/app_settings_view_model.dart';
 
 class WelcomeView extends StatelessWidget {
@@ -40,10 +42,7 @@ class WelcomeView extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: const Text('Cómo cuidamos tus datos'),
         content: const Text(
-          'En esta versión todo se guarda solo en este dispositivo: tus '
-          'registros, tu alias de demostración y tus preferencias. No hay '
-          'cuenta, contraseña ni envío a servidores. Los EcoPuntos y canjes '
-          'son simulados y no tienen valor comercial.',
+          'Tus registros y preferencias se guardan en este dispositivo.',
         ),
         actions: [
           TextButton(
@@ -89,7 +88,7 @@ class WelcomeView extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SimulationChip(),
+                    const ConnectionStatusChip(),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -156,13 +155,13 @@ class WelcomeView extends StatelessWidget {
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.arrow_forward),
+                      : const WebIcon(Icons.arrow_forward),
                   label: const Text('Empezar'),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextButton.icon(
                   onPressed: () => _showPrivacy(context),
-                  icon: const Icon(Icons.shield_outlined, size: 18),
+                  icon: const WebIcon(Icons.shield_outlined, size: 18),
                   label: const Text('Cómo cuidamos tus datos'),
                 ),
               ],

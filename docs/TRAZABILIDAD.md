@@ -1,5 +1,24 @@
 # Matriz de requisitos y rúbrica de Unidad II
 
+## Verificaciones adicionales C06
+
+| Comportamiento | Evidencia ejecutada |
+| --- | --- |
+| Rechazo de confirmación tras desactivar tacho | Prueba SQLite reproduce fallo y pasa con transacción corregida; 7 casos de depósitos |
+| Descarte fallido y reintento de limpieza sin duplicar alta admin | Dos regresiones con fallo de almacenamiento; 18 casos de admin |
+| Recuperación de apertura y carga única | Dos pruebas de arranque con excepción/espera y reintento |
+| Login, rechazo y sesión | Tres pruebas de widget con Supabase Auth y HTTP sintético; servidor alojado pendiente |
+| Google y retorno Android | Seis casos de login/callback y regresión completa de 214 aprobados; APK instalado y resolver Android verificado; retorno OAuth real pendiente de configuración y acceso manual |
+| Paridad institucional con web | Mensajes y flujo verificados en bundle público desplegado; solo Google, guardia antes de datos, repositorio rechaza dominio ajeno y cierre local de sesión; 16 casos específicos y 220 de regresión aprobados; APK actualizado instalado |
+| Regresión Android offline | Cuatro integraciones aprobadas en emulador API 37: QR/SQLite, canjes/mapa, ciclo de vida y decodificador nativo |
+| Administración conectada | Formularios/listado por ID, permisos de repositorio y cambio de cuenta; pruebas de CRUD, validación, reintento con ID fijo, inexistente y accesibilidad a 320 dp/2x |
+| Contratos SQL C06 | PostgreSQL 18.6 local, paquete atómico con preflight y fixture sintético: rol/saldos protegidos, aislamiento, acreditación/canje/cancelación únicos, web RPC/política conservadas, revisión optimista e historial |
+| Transporte OAuth Android real | Una integración aprobada contra el proyecto autorizado: generación PKCE y destino Google; sin sesión personal, credenciales ni callback de login completo |
+| APK release | Compilación aprobada, firma v2 verificada con certificado privado QUPAWASI y `adb install` Success en clon de solo lectura |
+
+[Informe y límites C06](entregas/C06.md). Estas pruebas no certifican la
+migración alojada ni sustituyen la instalación en Android.
+
 ## Cambio C01 posterior a la entrega original
 
 | Solicitud del owner | Implementación | Verificación |

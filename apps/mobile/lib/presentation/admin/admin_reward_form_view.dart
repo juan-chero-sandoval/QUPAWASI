@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -91,7 +93,7 @@ class _RewardFormState extends State<_RewardForm> {
             children: [
               for (final category in RewardCategory.values)
                 ChoiceChip(
-                  avatar: Icon(rewardIcon(category), size: 18),
+                  avatar: WebIcon(rewardIcon(category), size: 18),
                   label: Text(categoryLabel(category)),
                   selected: vm.category == category,
                   onSelected: (_) => vm.setCategory(category),

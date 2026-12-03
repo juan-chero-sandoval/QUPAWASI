@@ -101,7 +101,7 @@ void main() {
       );
       await waitFor(() => find.text('50% en fotocopias').evaluate().isNotEmpty);
       await tap(find.text('Fotocopias'));
-      expect(find.text('Recarga S/ 1.00 simulada'), findsNothing);
+      expect(find.text('Recarga S/ 1.00'), findsNothing);
       await tap(find.text('Canjear'));
       await tap(find.text('Volver'));
       expect(await deps.local.rewards.watchRedemptions().first, isEmpty);

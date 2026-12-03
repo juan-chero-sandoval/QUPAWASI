@@ -16,6 +16,40 @@ void main() {
   tearDown(() async => f.dispose());
   DepositQr decode(String raw) => f.services.deposits!.decode(raw);
 
+  test(
+    'confirmar rechaza un tacho desactivado después de leer el QR',
+    () async {
+      final receipt = decode(qrPayload());
+      await f.services.admin!.setPointActive(
+        receipt.input.pointId,
+        active: false,
+      );
+
+      await expectLater(
+        f.services.deposits!.accept(receipt),
+        throwsA(isA<LocalDataException>()),
+      );
+      expect(await f.services.recycling.watch().first, isEmpty);
+      expect(
+        await f.db.customSelect('SELECT * FROM deposit_receipts').get(),
+        isEmpty,
+      );
+      expect((await f.services.overview.getStatistics()).availablePoints, 0);
+
+      await f.services.admin!.setPointActive(
+        receipt.input.pointId,
+        active: true,
+      );
+      final saved = await f.services.deposits!.accept(receipt);
+      await f.services.admin!.setPointActive(
+        receipt.input.pointId,
+        active: false,
+      );
+      expect((await f.services.deposits!.accept(receipt)).id, saved.id);
+      expect((await f.services.overview.getStatistics()).availablePoints, 20);
+    },
+  );
+
   test('actualizar nota QR conserva identidad, datos y puntos; trigger protege datos del tacho', () async {
     final qr = decode(qrPayload());
     final created = await f.services.deposits!.accept(qr);

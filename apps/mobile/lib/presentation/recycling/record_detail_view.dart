@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -198,7 +200,7 @@ class _RecordDetails extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         FilledButton.icon(
           onPressed: isDeleting ? null : onEdit,
-          icon: const Icon(Icons.edit_outlined),
+          icon: const WebIcon(Icons.edit_outlined),
           label: Text(record.depositId == null ? 'Editar' : 'Editar nota'),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -210,7 +212,7 @@ class _RecordDetails extends StatelessWidget {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.delete_outline),
+              : const WebIcon(Icons.delete_outline),
           label: const Text('Eliminar'),
         ),
       ],

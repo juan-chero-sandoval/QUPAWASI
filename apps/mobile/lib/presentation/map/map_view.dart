@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -103,14 +105,14 @@ class _Body extends StatelessWidget {
           : FilledButton.icon(
               onPressed: () =>
                   context.go(AppRoutes.newRecord(pointId: point.id)),
-              icon: const Icon(Icons.qr_code_scanner),
+              icon: const WebIcon(Icons.qr_code_scanner),
               label: const Text('Registrar en este punto'),
             ),
       actions: [
         IconButton(
           tooltip: 'Cargar catálogo de tachos',
           onPressed: vm.importing ? null : () => import(context, vm),
-          icon: const Icon(Icons.file_upload_outlined),
+          icon: const WebIcon(Icons.file_upload_outlined),
         ),
       ],
       children: [
@@ -118,7 +120,7 @@ class _Body extends StatelessWidget {
           message: 'Tu ubicación se usa solo al pedirla y no se guarda',
           child: OutlinedButton.icon(
             onPressed: vm.locating ? null : vm.findNearest,
-            icon: const Icon(Icons.my_location),
+            icon: const WebIcon(Icons.my_location),
             label: Text(
               vm.locating ? 'Buscando ubicación…' : 'Usar mi ubicación',
             ),
@@ -169,7 +171,7 @@ class _Body extends StatelessWidget {
                           child: IconButton(
                             tooltip: p.name,
                             onPressed: () => vm.select(p.id),
-                            icon: Icon(
+                            icon: WebIcon(
                               Icons.location_on,
                               color: p.id == vm.selected
                                   ? mapPalette.brandStrong
@@ -186,7 +188,7 @@ class _Body extends StatelessWidget {
                           ),
                           child: Tooltip(
                             message: 'Tu ubicación',
-                            child: Icon(
+                            child: WebIcon(
                               Icons.my_location,
                               color: mapPalette.brand,
                             ),
@@ -215,7 +217,7 @@ class _Body extends StatelessWidget {
             padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Row(
               children: [
-                Icon(
+                WebIcon(
                   Icons.near_me_outlined,
                   color: AppPalette.of(context).brand,
                 ),
@@ -235,7 +237,7 @@ class _Body extends StatelessWidget {
           ListTile(
             key: ValueKey('point-${p.id}'),
             selected: p.id == vm.selected,
-            leading: Icon(
+            leading: WebIcon(
               p.id == vm.selected
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off,

@@ -1,6 +1,52 @@
 # Arquitectura y contratos comunes
 
+## Recuperación C06
+
+El arranque muestra progreso y permite reintentar una apertura fallida sin
+borrar datos. La confirmación SQLite comprueba el tacho activo dentro de la
+transacción; los reintentos de recibos ya guardados conservan su resultado.
+Si falla descartar un borrador administrativo, se conserva la oferta de
+recuperarlo. Si el elemento ya se guardó y falla limpiar su borrador, el
+formulario bloquea nuevas ediciones y ofrece reintentar únicamente la limpieza.
+El script móvil exige `-Connected` y configuración pública explícita para
+construir la variante con login; no sustituye la validación del servidor.
+
 ## Variante transaccional C05
+
+Cierre C06: el primer salto OAuth se comprueba en la app mediante GET HTTPS
+sin seguir redirecciones; solo se abre `accounts.google.com` por HTTPS con
+estado OAuth presente. El SDK crea PKCE y conserva su verificador en almacén
+seguro separado por proyecto, al igual que la sesión. La apertura no acredita
+login; se sigue esperando el callback y AuthState.
+
+La cuenta `profiles.role = admin` habilita la administración conectada de
+tachos y recompensas. El repositorio revalida cuenta/rol; las RPC verifican en
+PostgreSQL el rol y correo institucional firmado, sin confiar en preferencias
+locales ni metadatos editables. El alta conserva su UUID en reintentos; los
+catálogos tienen `mobile_revision` incrementada también ante cambios web o de
+stock. Una revisión antigua se rechaza. Una entidad usada se desactiva al
+eliminar; el historial y saldo no se borran. Cada formulario carga por ID y
+muestra estado inexistente, error y reintento.
+
+El paquete SQL C06 conserva `register_recycling` y las políticas de lectura de
+capturas pendientes que usa la web. Su flujo manual existente continúa bajo
+las reglas del helper original. Los clientes no pueden alterar directamente
+ID/saldos del perfil ni autoasignarse un rol; las funciones contables de
+servidor mantienen esas escrituras. No se hace una promoción de roles desde
+la app ni se crean cuentas administrativas como fixture.
+
+El login Android conectado replica el acceso de la web: bienvenida y Google
+como único acceso visible. Usa OAuth externo y PKCE. Retorno exclusivo
+`pe.edu.unp.qupawasi://auth/callback`, que debe
+figurar en la allow list de Redirect URLs de Supabase sin reemplazar la Site URL
+de la web. El SDK procesa solo ese esquema/host/path con código o error, y el
+estado de Auth confirma la sesión; abrir el navegador no equivale a autenticarse.
+La pista Google `hd=alumnos.unp.edu.pe` no sustituye la validación del servidor.
+Se valida el correo de la sesión antes de construir servicios y antes de cada
+solicitud del repositorio remoto. Correos ausentes o fuera del dominio quedan
+en «Cuenta no institucional», con cambio de cuenta mediante cierre local de
+sesión (las sesiones de otros dispositivos permanecen). Las políticas de
+servidor siguen siendo necesarias para clientes distintos del móvil.
 
 Con `SUPABASE_TRANSACTIONS=true`, Flutter abre la sesión de Supabase Auth y
 consulta `profiles`, `activity`, `redemptions` y el catálogo remoto. El detalle

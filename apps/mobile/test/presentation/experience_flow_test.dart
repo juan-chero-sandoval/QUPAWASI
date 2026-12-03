@@ -65,7 +65,7 @@ void main() {
   ) async {
     await openApp(tester, initialLocation: AppRoutes.rewards);
     await tapVisible(tester, find.text('Saldo móvil'));
-    expect(find.text('Recarga S/ 1.00 simulada'), findsOneWidget);
+    expect(find.text('Recarga S/ 1.00'), findsOneWidget);
     expect(find.text('50% en fotocopias'), findsNothing);
     await scrollTo(tester, find.text('Te faltan 100 puntos'));
     expect(find.text('Te faltan 100 puntos'), findsOneWidget);

@@ -1,5 +1,48 @@
 # Estado y siguiente turno
 
+## C06 · recuperación y cierre funcional
+
+Ampliación «resuelve lo que falta»: administración conectada implementada con
+rol real, revisión optimista, reintentos de alta e historial conservado. El
+primer salto OAuth se controla en la app y PKCE usa almacenamiento seguro.
+Validación completa actual: **232 pruebas**, análisis limpio y APK debug
+conectado aprobados. Paquete SQL atómico con preflight y protecciones de
+rol/saldos probado en PostgreSQL 18.6 local con fixture sintético; conserva los
+accesos utilizados por la web. Firma privada release generada y excluida de
+Git; APK release compilado, firma verificada e instalación en clon de prueba
+aprobada. Transporte OAuth Android contra el proyecto real **aprobado** sin
+iniciar cuenta: PKCE en memoria y destino Google correcto. No equivale al login
+completo ni verifica el retorno después de introducir credenciales.
+
+La base alojada sigue sin migrar. Falta autorización específica para aplicar
+`artifacts/c06-despliegue/aplicar-mobile.sql` usando una sesión administrativa;
+la clave publicable ya autorizada no tiene ese permiso. OAuth completo y las
+operaciones alojadas siguen pendientes de aceptación real.
+
+### Historial de recuperación y acceso
+
+Acceso conectado equiparado con la web desplegada: bienvenida, solo Google,
+rechazo institucional antes de datos y cambio de cuenta con cierre local.
+OAuth externo/PKCE con retorno Android restringido, **220 pruebas** y análisis limpio.
+APK actualizado instalado en emulador conservando datos; resolver del callback
+aprobado. Google está habilitado en el proyecto. El owner informa haber añadido
+`pe.edu.unp.qupawasi://auth/callback` en Redirect URLs. El intento anterior quedó
+en blanco en Chrome y no creó sesión móvil. DNS, TCP 443 y HTTPS público del
+emulador funcionan; Supabase redirige a Google en la comprobación pública desde
+el equipo. Pendiente reiniciar el acceso manual y verificar el retorno real;
+no se declara todavía OAuth extremo a extremo aprobado.
+
+El 03/12/2026 se recuperó `main` por fast-forward a `43bc224` después de
+respaldar los archivos locales que bloqueaban el pull. C05/login ya están en
+esa base. Las correcciones se trabajan en `codex/c06-recuperacion-cierre`.
+Línea base: 202 pruebas. Cierre local: análisis limpio, **210 pruebas**, APK
+SQLite debug con firma comprobada y **4 integraciones Android offline** aprobadas
+en 16:41. [Plan](../prps/C06-RECUPERACION-Y-CIERRE.md)
+y [evidencia actual](entregas/C06.md). El destino y la clave publicable ya fueron
+proporcionados para login/lecturas. El cierre alojado requiere autorización y
+sesión administrativa para la migración, revisión de compatibilidad web y
+pruebas funcionales reales; no afirmar entrega completa.
+
 ## C05 · depósitos y canjes conectados
 
 Código móvil y migración local sobre la estructura de Supabase compartida.

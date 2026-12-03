@@ -32,13 +32,13 @@ LocalDataException mapLocalDataError(Object error) {
   if (message.contains('committed_points')) {
     return const LocalDataException(
       LocalDataError.committedPoints,
-      'Cancela primero un canje simulado para liberar puntos.',
+      'Cancela primero un canje para liberar puntos.',
     );
   }
   if (message.contains('insufficient_points')) {
     return const LocalDataException(
       LocalDataError.insufficientPoints,
-      'No tienes suficientes EcoPuntos simulados.',
+      'No tienes suficientes EcoPuntos.',
     );
   }
   if (message.contains('FOREIGN KEY') || message.contains('CHECK constraint')) {

@@ -1,3 +1,5 @@
+import 'web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
@@ -102,7 +104,7 @@ class StatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            ExcludeSemantics(child: Icon(icon, size: 15, color: foreground)),
+            ExcludeSemantics(child: WebIcon(icon, size: 15, color: foreground)),
             const SizedBox(width: 6),
           ],
           Flexible(
@@ -139,7 +141,7 @@ class ScanEmblem extends StatelessWidget {
           borderRadius: BorderRadius.circular(32),
           border: Border.all(color: p.brand.withValues(alpha: .25)),
         ),
-        child: Icon(
+        child: WebIcon(
           Icons.qr_code_2_rounded,
           size: size * .65,
           color: p.brandStrong,

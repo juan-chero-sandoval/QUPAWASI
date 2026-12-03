@@ -62,7 +62,7 @@ class _AliasDialogState extends State<_AliasDialog> {
           if (_error != null) setState(() => _error = null);
         },
         decoration: InputDecoration(
-          labelText: 'Alias de demostración',
+          labelText: 'Nombre',
           helperText: 'No uses tu nombre completo ni tu código.',
           errorText: _error,
         ),

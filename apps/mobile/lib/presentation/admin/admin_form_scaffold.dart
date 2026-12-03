@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -141,7 +143,7 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.check_rounded),
+                        : const WebIcon(Icons.check_rounded),
                     label: const Text('Guardar'),
                   )
                 : null,
@@ -163,6 +165,13 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
                   message: 'No existe un ${widget.entityName} con ese ID.',
                   actionLabel: 'Volver',
                   onAction: _close,
+                ),
+                AdminFormStatus.cleanupPending => StateMessage(
+                  icon: Icons.check_circle_outline,
+                  title: 'Datos guardados',
+                  message: 'Falta limpiar el borrador. Reintentar no volverá a crear el elemento.',
+                  actionLabel: 'Reintentar limpieza',
+                  onAction: _save,
                 ),
                 AdminFormStatus.draftOffer => _DraftOffer(
                   savedAt: vm.offeredDraftAt,
@@ -189,7 +198,7 @@ class _AdminFormScaffoldState extends State<AdminFormScaffold> {
                           foregroundColor: Theme.of(context).colorScheme.error,
                         ),
                         onPressed: vm.isSaving ? null : _delete,
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const WebIcon(Icons.delete_outline),
                         label: Text('Eliminar ${widget.entityName}'),
                       ),
                     ],

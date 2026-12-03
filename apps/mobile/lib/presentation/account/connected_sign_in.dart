@@ -1,58 +1,59 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_page.dart';
 
-class ConnectedSignIn extends StatefulWidget {
-  const ConnectedSignIn({super.key, required this.auth});
+import 'package:flutter_svg/flutter_svg.dart';
 
-  final GoTrueClient auth;
+import '../../domain/policies/institutional_account_policy.dart';
+import '../../data/remote/supabase_account_repository.dart';
+
+class ConnectedSignIn extends StatefulWidget {
+  const ConnectedSignIn({
+    super.key,
+    required this.googleSignIn,
+    this.authError,
+  });
+
+  final Future<bool> Function() googleSignIn;
+  final String? authError;
 
   @override
   State<ConnectedSignIn> createState() => _ConnectedSignInState();
 }
 
 class _ConnectedSignInState extends State<ConnectedSignIn> {
-  final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   String? _error;
   bool _busy = false;
+  bool _googleOpened = false;
 
-  Future<void> _submit() async {
-    if (_busy || !_form.currentState!.validate()) return;
+  Future<void> _google() async {
+    if (_busy) return;
     setState(() {
-      _error = null;
       _busy = true;
+      _error = null;
+      _googleOpened = false;
     });
     try {
-      await widget.auth.signInWithPassword(
-        email: _email.text.trim(),
-        password: _password.text,
-      );
-    } on AuthException catch (error) {
+      final opened = await widget.googleSignIn();
       if (!mounted) return;
-      setState(
-        () => _error = switch (error.code) {
-          'invalid_credentials' => 'Revisa el correo y la contraseña.',
-          'email_not_confirmed' => 'Confirma tu correo para iniciar sesión.',
-          _ => 'No se pudo iniciar sesión. Reintenta.',
-        },
-      );
+      setState(() {
+        _googleOpened = opened;
+        if (!opened) _error = 'No se pudo abrir Google. Reintenta.';
+      });
+    } on AccountFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo conectar. Reintenta.');
+      if (mounted) {
+        setState(
+          () => _error =
+              'No se pudo abrir Google. Revisa la conexión y reintenta.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
   }
 
   @override
@@ -61,58 +62,47 @@ class _ConnectedSignInState extends State<ConnectedSignIn> {
     simulated: false,
     children: [
       AppCard(
-        child: Form(
-          key: _form,
-          child: AutofillGroup(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.md,
-              children: [
-                Text(
-                  'Inicia sesión',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                TextFormField(
-                  controller: _email,
-                  enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo institucional',
-                  ),
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.username],
-                  validator: (value) => (value ?? '').trim().contains('@')
-                      ? null
-                      : 'Ingresa tu correo.',
-                ),
-                TextFormField(
-                  controller: _password,
-                  enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Contraseña'),
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.password],
-                  validator: (value) =>
-                      (value ?? '').isEmpty ? 'Ingresa tu contraseña.' : null,
-                  onFieldSubmitted: (_) => _submit(),
-                ),
-                if (_error case final error?)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: Text(_busy ? 'Iniciando sesión…' : 'Ingresar'),
-                ),
-              ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.md,
+          children: [
+            Center(
+              child: SvgPicture.asset(
+                'assets/branding/web-icon.svg',
+                width: 100,
+                height: 100,
+                semanticsLabel: 'QUPAWASI',
+              ),
             ),
-          ),
+            Text(
+              'Bienvenido a Q´UPA WASI',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const Text(
+              'Usa tu cuenta @${InstitutionalAccountPolicy.domain}.',
+              textAlign: TextAlign.center,
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _google,
+              child: Text(_busy ? 'Redirigiendo…' : 'Continuar con Google'),
+            ),
+            if (_googleOpened)
+              Semantics(
+                liveRegion: true,
+                child: const Text(
+                  'Completa el acceso en el navegador y vuelve a la app.',
+                ),
+              ),
+            if ((_error ?? widget.authError) case final error?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
         ),
       ),
     ],

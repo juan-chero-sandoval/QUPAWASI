@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -30,7 +32,7 @@ class AdminPointsView extends StatelessWidget {
           showBack: true,
           bottomAction: FilledButton.icon(
             onPressed: () => context.push(AppRoutes.newAdminPoint()),
-            icon: const Icon(Icons.add_location_alt_outlined),
+            icon: const WebIcon(Icons.add_location_alt_outlined),
             label: const Text('Nuevo tacho'),
           ),
           children: [

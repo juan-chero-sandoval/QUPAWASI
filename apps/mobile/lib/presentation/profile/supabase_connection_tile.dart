@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_toast.dart';
@@ -42,7 +44,7 @@ class _SupabaseConnectionTileState extends State<SupabaseConnectionTile> {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: const Icon(Icons.cloud_outlined),
+      leading: const WebIcon(Icons.cloud_outlined),
       title: Semantics(
         liveRegion: _checking,
         child: Text(_checking ? 'Comprobando conexión…' : 'Probar conexión'),

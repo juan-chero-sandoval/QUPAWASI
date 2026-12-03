@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'simulation_chip.dart';
+import 'connection_status_chip.dart';
 
-/// Estructura común de pantalla: encabezado con el rótulo de simulación y
+/// Estructura común de pantalla: encabezado con estado de conexión y
 /// contenido con scroll dentro de SafeArea. Sin alturas fijas para texto
 /// ampliado.
 class AppPage extends StatelessWidget {
@@ -44,7 +44,7 @@ class AppPage extends StatelessWidget {
         ),
         actions: [
           ...?actions,
-          if (simulated) const SimulationChip(),
+          if (simulated) const ConnectionStatusChip(),
           const SizedBox(width: AppSpacing.screen - AppSpacing.xs),
         ],
         automaticallyImplyLeading: showBack,

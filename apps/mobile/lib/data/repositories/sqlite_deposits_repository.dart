@@ -62,6 +62,10 @@ class SqliteDepositsRepository implements DepositsRepository {
           'Tacho desconocido. Actualiza el catálogo de ubicaciones.',
         );
       }
+      LocalValidation.require(
+        point.read<bool>('is_active'),
+        'Este tacho está desactivado. Usa otro punto.',
+      );
       final lat = point.readNullable<double>('latitude');
       final lon = point.readNullable<double>('longitude');
       LocalValidation.require(

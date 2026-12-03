@@ -1,3 +1,5 @@
+import '../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,28 +16,28 @@ class AppShell extends StatelessWidget {
 
   static const List<NavigationDestination> destinations = [
     NavigationDestination(
-      icon: Icon(Icons.home_outlined),
-      selectedIcon: Icon(Icons.home),
+      icon: WebIcon(Icons.home_outlined),
+      selectedIcon: WebIcon(Icons.home),
       label: 'Inicio',
     ),
     NavigationDestination(
-      icon: Icon(Icons.recycling_outlined),
-      selectedIcon: Icon(Icons.recycling),
+      icon: WebIcon(Icons.recycling_outlined),
+      selectedIcon: WebIcon(Icons.recycling),
       label: 'Reciclar',
     ),
     NavigationDestination(
-      icon: Icon(Icons.place_outlined),
-      selectedIcon: Icon(Icons.place),
+      icon: WebIcon(Icons.place_outlined),
+      selectedIcon: WebIcon(Icons.place),
       label: 'Mapa',
     ),
     NavigationDestination(
-      icon: Icon(Icons.card_giftcard_outlined),
-      selectedIcon: Icon(Icons.card_giftcard),
+      icon: WebIcon(Icons.card_giftcard_outlined),
+      selectedIcon: WebIcon(Icons.card_giftcard),
       label: 'Premios',
     ),
     NavigationDestination(
-      icon: Icon(Icons.person_outline),
-      selectedIcon: Icon(Icons.person),
+      icon: WebIcon(Icons.person_outline),
+      selectedIcon: WebIcon(Icons.person),
       label: 'Perfil',
     ),
   ];

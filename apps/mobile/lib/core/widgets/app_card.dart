@@ -1,3 +1,5 @@
+import 'web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
@@ -46,7 +48,7 @@ class IconBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(size / 3),
       ),
       child: ExcludeSemantics(
-        child: Icon(icon, color: palette.brand, size: size * 0.5),
+        child: WebIcon(icon, color: palette.brand, size: size * 0.5),
       ),
     );
   }

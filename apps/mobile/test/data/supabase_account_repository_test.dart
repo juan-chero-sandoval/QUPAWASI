@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qupa_wasi/data/remote/supabase_account_repository.dart';
+import 'package:qupa_wasi/data/remote/supabase_catalog_repository.dart';
+import 'package:qupa_wasi/domain/entities/remote_catalog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../helpers/test_app.dart';
@@ -14,7 +16,11 @@ const _otherAccount = '10000000-0000-4000-8000-000000000002';
 String _segment(Object json) =>
     base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
 
-Future<void> _signIn(SupabaseClient client, String account) async {
+Future<void> _signIn(
+  SupabaseClient client,
+  String account, {
+  String? email = 'qa@alumnos.unp.edu.pe',
+}) async {
   final expires =
       DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
       1000;
@@ -26,6 +32,7 @@ Future<void> _signIn(SupabaseClient client, String account) async {
       'token_type': 'bearer',
       'user': {
         'id': account,
+        'email': email,
         'app_metadata': {},
         'user_metadata': {},
         'created_at': '2026-01-01T00:00:00Z',
@@ -54,6 +61,97 @@ http.Response _jsonResponse(
 
 void main() {
   setUp(resetPreferencesStore);
+
+  test(
+    'estudiante no puede escribir catálogo aunque invoque el repositorio',
+    () async {
+      var writes = 0;
+      final client = _client((request) async {
+        if (request.url.path.endsWith('/profiles')) {
+          return _jsonResponse(request, 200, {
+            'id': _account,
+            'role': 'student',
+          });
+        }
+        writes++;
+        return _jsonResponse(request, 200, {});
+      });
+      addTearDown(client.dispose);
+      await _signIn(client, _account);
+      final repository = SupabaseCatalogRepository(client, _account);
+      await expectLater(
+        repository.save(
+          'new',
+          null,
+          RemoteCatalogInput(RemoteCatalogKind.points, {
+            'name': 'Tacho',
+            'enabled': true,
+          }),
+        ),
+        throwsA(isA<AccountFailure>()),
+      );
+      expect(writes, 0);
+    },
+  );
+
+  test('administración revalida cuenta tras consultar el rol', () async {
+    var writes = 0;
+    late SupabaseClient client;
+    client = _client((request) async {
+      if (request.url.path.endsWith('/profiles')) {
+        await _signIn(client, _otherAccount);
+        return _jsonResponse(request, 200, {'id': _account, 'role': 'admin'});
+      }
+      writes++;
+      return _jsonResponse(request, 200, {});
+    });
+    addTearDown(client.dispose);
+    await _signIn(client, _account);
+    await expectLater(
+      SupabaseCatalogRepository(
+        client,
+        _account,
+      ).delete(RemoteCatalogKind.points, 'existing', 1),
+      throwsA(isA<AccountFailure>()),
+    );
+    expect(writes, 0);
+  });
+
+  test(
+    'cuenta no institucional se rechaza antes de solicitar datos remotos',
+    () async {
+      var requests = 0;
+      final client = _client((_) async {
+        requests++;
+        throw StateError('No debe llegar a la API');
+      });
+      addTearDown(client.dispose);
+      for (final email in <String?>['qa@example.com', null]) {
+        await _signIn(client, _account, email: email);
+        final repository = SupabaseAccountRepository(client, _account);
+        await expectLater(repository.profile(), throwsA(isA<AccountFailure>()));
+        await expectLater(
+          repository.prepareReward('premio'),
+          throwsA(isA<AccountFailure>()),
+        );
+      }
+      expect(requests, 0);
+    },
+  );
+
+  test('un fallo de contrato muestra reintento sin detalles técnicos', () {
+    for (final code in ['42703', 'PGRST204', 'PGRST202']) {
+      expect(
+        accountError(
+          PostgrestException(
+            message: 'column activity.capture_id does not exist',
+            code: code,
+          ),
+        ),
+        'No se pudo cargar la información. Intenta nuevamente.',
+      );
+    }
+  });
 
   test('un canje cuya respuesta se pierde conserva su ID al reabrir', () async {
     final operations = <String>[];

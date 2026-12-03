@@ -1,3 +1,5 @@
+import 'web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
@@ -24,7 +26,11 @@ class Mascot extends StatelessWidget {
               top: 0,
               child: Transform.rotate(
                 angle: -0.5,
-                child: Icon(Icons.eco, color: palette.brand, size: size * 0.3),
+                child: WebIcon(
+                  Icons.eco,
+                  color: palette.brand,
+                  size: size * 0.3,
+                ),
               ),
             ),
             Positioned(

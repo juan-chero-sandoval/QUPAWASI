@@ -1,3 +1,5 @@
+import '../../../core/widgets/web_icon.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_palette.dart';
@@ -53,9 +55,7 @@ class PointsSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Semantics(
-            label: simulated
-                ? '$points EcoPuntos simulados'
-                : '$points EcoPuntos',
+            label: '$points EcoPuntos',
             excludeSemantics: true,
             child: Text.rich(
               TextSpan(
@@ -105,7 +105,7 @@ class PointsSummaryCard extends StatelessWidget {
                 foregroundColor: palette.onAccent,
               ),
               onPressed: onRegister,
-              icon: const Icon(Icons.recycling),
+              icon: const WebIcon(Icons.recycling),
               label: const Text('Registrar reciclaje'),
             ),
           ),
