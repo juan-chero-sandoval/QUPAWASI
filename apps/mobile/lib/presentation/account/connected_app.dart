@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_page.dart';
+import '../../data/local/app_database.dart';
+import '../../data/local/connected_offline_store.dart';
 import '../../data/preferences/shared_preferences_repository.dart';
 import '../../data/remote/supabase_account_repository.dart';
 import '../../data/remote/supabase_catalog_repository.dart';
@@ -24,10 +26,15 @@ import 'google_account_auth.dart';
 import 'institutional_account_gate.dart';
 
 class ConnectedApp extends StatelessWidget {
-  const ConnectedApp._({required this.client, required this.settings});
+  const ConnectedApp._({
+    required this.client,
+    required this.settings,
+    required this.offlineStore,
+  });
 
   final SupabaseClient client;
   final AppSettingsViewModel settings;
+  final ConnectedSyncStore? offlineStore;
 
   static Future<Widget> configured() async {
     const url = String.fromEnvironment('SUPABASE_URL');
@@ -58,12 +65,27 @@ class ConnectedApp extends StatelessWidget {
         SharedPreferencesRepository(SharedPreferencesAsync()),
       );
       await settings.load();
-      return ConnectedApp._(client: supabase.client, settings: settings);
+      ConnectedSyncStore? offlineStore;
+      try {
+        offlineStore = SqliteConnectedSyncStore(await AppDatabase.open());
+      } catch (_) {
+        // Si SQLite falla al abrir, la app sigue operando en línea.
+      }
+      return ConnectedApp._(
+        client: supabase.client,
+        settings: settings,
+        offlineStore: offlineStore,
+      );
     } catch (_) {
       return const _ConfigurationError(
         'No se pudo iniciar la cuenta. Vuelve a abrir la app.',
       );
     }
+  }
+
+  Future<void> _signOut() async {
+    await GoogleAccountAuth.signOutNative();
+    await client.auth.signOut(scope: SignOutScope.local);
   }
 
   @override
@@ -92,8 +114,7 @@ class ConnectedApp extends StatelessWidget {
                 )
               : InstitutionalAccountGate(
                   email: client.auth.currentUser?.email,
-                  onSignOut: () =>
-                      client.auth.signOut(scope: SignOutScope.local),
+                  onSignOut: _signOut,
                   builder: (context) => MultiProvider(
                     providers: [
                       Provider<RemoteCatalogRepository>(
@@ -114,6 +135,7 @@ class ConnectedApp extends StatelessWidget {
                         create: (_) {
                           final viewModel = ConnectedAccountViewModel(
                             SupabaseAccountRepository(client, id),
+                            offlineStore: offlineStore,
                           );
                           unawaited(viewModel.refresh());
                           return viewModel;
@@ -122,8 +144,7 @@ class ConnectedApp extends StatelessWidget {
                     ],
                     child: ConnectedPages(
                       settings: settings,
-                      onSignOut: () =>
-                          client.auth.signOut(scope: SignOutScope.local),
+                      onSignOut: _signOut,
                     ),
                   ),
                 ),

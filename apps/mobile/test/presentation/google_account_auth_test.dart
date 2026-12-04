@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qupa_wasi/data/remote/supabase_account_repository.dart';
+import 'package:qupa_wasi/domain/policies/institutional_account_policy.dart';
 import 'package:qupa_wasi/presentation/account/google_account_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   final source = Uri.parse('https://project.supabase.co/auth/v1/authorize');
@@ -93,4 +95,31 @@ void main() {
       );
     },
   );
+
+  test('selector nativo rechaza cuentas fuera de alumnos.unp.edu.pe sin salir al navegador', () async {
+    final supabase = SupabaseClient(
+      'https://fixture.invalid',
+      'sb_publishable_fixture',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    addTearDown(supabase.dispose);
+    await expectLater(
+      GoogleAccountAuth.signIn(
+        supabase.auth,
+        webClientId: 'fixture-web-client-id.apps.googleusercontent.com',
+        nativePicker: (_) async => (
+          email: 'personal@gmail.com',
+          idToken: 'fake-id-token',
+          accessToken: null,
+        ),
+      ),
+      throwsA(
+        isA<AccountFailure>().having(
+          (e) => e.message,
+          'message',
+          InstitutionalAccountPolicy.signInError,
+        ),
+      ),
+    );
+  });
 }

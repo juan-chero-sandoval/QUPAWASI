@@ -137,3 +137,27 @@ WHEN NEW.id != OLD.id OR NEW.operation_id != OLD.operation_id OR
 BEGIN
   SELECT RAISE(ABORT, 'immutable_redemption');
 END;
+
+-- v4: caché local por cuenta conectada para consultar sin conexión.
+CREATE TABLE connected_cache (
+  user_id TEXT NOT NULL,
+  section TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, section)
+);
+
+-- v4: cola local de operaciones pendientes para sincronizar al volver la red.
+CREATE TABLE sync_outbox (
+  id TEXT NOT NULL PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('claim_capture', 'update_note', 'redeem_reward', 'cancel_redemption')),
+  dedup_key TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'failed')),
+  error_message TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (user_id, kind, dedup_key)
+);
+CREATE INDEX sync_outbox_user_status ON sync_outbox(user_id, status, created_at);

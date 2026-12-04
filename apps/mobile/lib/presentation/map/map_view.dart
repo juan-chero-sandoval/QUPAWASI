@@ -1,5 +1,7 @@
 import '../../core/widgets/web_icon.dart';
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +18,7 @@ import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
+import '../../data/location/device_location.dart';
 import '../../domain/entities/deposit_qr.dart';
 import '../common/connection_view_model.dart';
 import 'map_view_model.dart';
@@ -40,8 +43,53 @@ class MapView extends StatelessWidget {
   }
 }
 
-class _Body extends StatelessWidget {
+class _Body extends StatefulWidget {
   const _Body();
+
+  @override
+  State<_Body> createState() => _BodyState();
+}
+
+class _BodyState extends State<_Body> with WidgetsBindingObserver {
+  bool _retryLocateOnResume = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _retryLocateOnResume) {
+      _retryLocateOnResume = false;
+      unawaited(context.read<MapViewModel>().findNearest());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _locate(MapViewModel vm) async {
+    await vm.findNearest();
+    if (!mounted) return;
+    final requirement = vm.locationRequirement;
+    if (requirement == null) return;
+    _retryLocateOnResume = true;
+    try {
+      switch (requirement) {
+        case LocationRequirement.serviceDisabled:
+          await openDeviceLocationSettings();
+        case LocationRequirement.permissionDeniedForever:
+          await openDeviceAppSettings();
+      }
+    } catch (_) {
+      _retryLocateOnResume = false;
+    }
+  }
 
   Future<void> import(BuildContext context, MapViewModel vm) async {
     final controller = TextEditingController();
@@ -226,7 +274,7 @@ class _Body extends StatelessWidget {
         Tooltip(
           message: 'Tu ubicación se usa solo al pedirla y no se guarda',
           child: OutlinedButton.icon(
-            onPressed: vm.locating ? null : vm.findNearest,
+            onPressed: vm.locating ? null : () => _locate(vm),
             icon: vm.locating
                 ? const SizedBox.square(
                     dimension: 18,

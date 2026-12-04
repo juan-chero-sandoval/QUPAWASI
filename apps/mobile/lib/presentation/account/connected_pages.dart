@@ -15,6 +15,8 @@ import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
+import '../../data/local/connected_offline_store.dart';
+import '../../data/location/device_location.dart';
 import '../../data/remote/supabase_account_repository.dart';
 import '../../domain/entities/app_preferences.dart';
 import '../../domain/entities/recycling_statistics.dart';
@@ -47,48 +49,205 @@ class _ConnectedPagesState extends State<ConnectedPages>
   int _tab = 0;
   bool _scanning = false;
   bool _signingOut = false;
+  bool _retryLocateOnResume = false;
   String? _rewardCategory;
+  InternetState _lastInternetState = InternetState.unknown;
+
   late final ConnectedAccountViewModel _account = context
       .read<ConnectedAccountViewModel>();
+  late final ConnectionViewModel _connection = context
+      .read<ConnectionViewModel>();
+
+  bool get _isOffline => _connection.state == InternetState.offline;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _lastInternetState = _connection.state;
+    _connection.addListener(_onConnectionChanged);
+  }
+
+  void _onConnectionChanged() {
+    final current = _connection.state;
+    final reconnected =
+        current == InternetState.online &&
+        _lastInternetState != InternetState.online;
+    _lastInternetState = current;
+    if (reconnected && mounted) {
+      unawaited(_syncNow(silentIfEmpty: true));
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_account.working) {
-      unawaited(_account.refresh());
+    if (state != AppLifecycleState.resumed) return;
+    if (_retryLocateOnResume) {
+      _retryLocateOnResume = false;
+      unawaited(_locateNearest());
+      return;
+    }
+    if (!_isOffline && !_account.working) {
+      unawaited(_syncNow(silentIfEmpty: true));
     }
   }
 
   @override
   void dispose() {
+    _connection.removeListener(_onConnectionChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _scan({String? pointId}) async {
-    if (_scanning || _account.working || _account.loading) return;
+  Future<void> _syncNow({bool silentIfEmpty = false}) async {
+    if (_isOffline) {
+      if (!silentIfEmpty && mounted) {
+        AppToast.info(
+          context,
+          'Sin conexión. Tus registros se enviarán al recuperar internet.',
+        );
+      }
+      return;
+    }
+    final hadPending = _account.pendingSyncCount > 0;
+    if (hadPending) {
+      final report = await _account.syncPending();
+      if (!mounted) return;
+      if (report.synced > 0) {
+        final label = report.synced == 1
+            ? '1 movimiento sincronizado'
+            : '${report.synced} movimientos sincronizados';
+        AppToast.success(context, label);
+      }
+      if (report.failed > 0) {
+        AppToast.error(
+          context,
+          'Algunos envíos pendientes requieren revisión.',
+        );
+      }
+    } else if (!silentIfEmpty || _account.profile == null) {
+      await _account.refresh();
+    }
+  }
+
+  Future<void> _locateNearest() async {
+    await _account.findNearest();
+    if (!mounted) return;
+    final requirement = _account.locationRequirement;
+    if (requirement == null) return;
+    _retryLocateOnResume = true;
+    try {
+      switch (requirement) {
+        case LocationRequirement.serviceDisabled:
+          await openDeviceLocationSettings();
+        case LocationRequirement.permissionDeniedForever:
+          await openDeviceAppSettings();
+      }
+    } catch (_) {
+      _retryLocateOnResume = false;
+    }
+  }
+
+  Future<void> _scan({String? pointId, String? pointName}) async {
+    if (_scanning || _account.working || _signingOut) return;
     setState(() => _scanning = true);
     try {
       final raw = await Navigator.of(context).push<String>(
         MaterialPageRoute(builder: (_) => const QrCameraView(simulated: false)),
       );
       if (!mounted || raw == null) return;
-      final capture = await _account.preview(raw, expectedPoint: pointId);
+
+      if (_isOffline) {
+        await _confirmAndQueueOffline(
+          raw,
+          pointId: pointId,
+          pointName: pointName,
+        );
+        return;
+      }
+
+      AccountRow capture;
+      try {
+        capture = await _account.preview(raw, expectedPoint: pointId);
+      } catch (error) {
+        if (!mounted) return;
+        // Si cayó la red justo al consultar el recibo, guardar en cola SQLite.
+        if (error is! AccountFailure) {
+          await _confirmAndQueueOffline(
+            raw,
+            pointId: pointId,
+            pointName: pointName,
+          );
+          return;
+        }
+        rethrow;
+      }
       if (!mounted) return;
       final confirmed = await _confirmCapture(capture);
       if (!mounted || !confirmed) return;
-      if (await _account.claim(capture) && mounted) {
-        AppToast.success(context, 'Depósito registrado');
+      final outcome = await _account.claimOrQueue(capture);
+      if (!mounted) return;
+      switch (outcome) {
+        case SyncWriteOutcome.synced:
+          AppToast.success(context, 'Depósito registrado');
+        case SyncWriteOutcome.queued:
+          AppToast.info(
+            context,
+            'Guardado localmente. Se enviará al recuperar internet.',
+          );
+        case SyncWriteOutcome.failed:
+          if (_account.locationRequirement != null) {
+            await _handleLocationRequirement(_account.locationRequirement!);
+          }
       }
     } catch (error) {
       if (mounted) AppToast.error(context, accountError(error));
     } finally {
       if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<void> _handleLocationRequirement(
+    LocationRequirement requirement,
+  ) async {
+    try {
+      switch (requirement) {
+        case LocationRequirement.serviceDisabled:
+          await openDeviceLocationSettings();
+        case LocationRequirement.permissionDeniedForever:
+          await openDeviceAppSettings();
+      }
+    } catch (_) {
+      // El toast de error ya informó al usuario.
+    }
+  }
+
+  Future<void> _confirmAndQueueOffline(
+    String raw, {
+    String? pointId,
+    String? pointName,
+  }) async {
+    final captureId = ConnectedAccountViewModel.parseCaptureId(
+      raw,
+      expectedPoint: pointId,
+    );
+    final confirmed = await _confirm(
+      'Guardar depósito sin conexión',
+      'Recibo $captureId.\nSe guardará en SQLite y se enviará automáticamente a Supabase en cuanto recuperes internet.',
+      'Guardar en cola',
+      icon: Icons.qr_code_scanner_rounded,
+    );
+    if (!mounted || !confirmed) return;
+    if (await _account.queueOfflineCapture(
+          raw,
+          expectedPoint: pointId,
+          pointName: pointName,
+        ) &&
+        mounted) {
+      AppToast.info(
+        context,
+        'Depósito guardado localmente. Se enviará al conectar.',
+      );
     }
   }
 
@@ -266,7 +425,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
   }
 
   Future<void> _edit(String id) async {
-    final record = _account.record(id);
+    final record = _account.record(id, offline: _isOffline);
     final note = await showAppModalSheet<String>(
       context: context,
       routeSettings: RouteSettings(name: '/recycling/$id'),
@@ -304,8 +463,15 @@ class _ConnectedPagesState extends State<ConnectedPages>
       ),
     );
     if (!mounted || note == null) return;
-    if (await _account.note(id, note) && mounted) {
+    final outcome = await _account.noteOrQueue(id, note, offline: _isOffline);
+    if (!mounted) return;
+    if (outcome == SyncWriteOutcome.synced) {
       AppToast.success(context, 'Nota guardada');
+    } else if (outcome == SyncWriteOutcome.queued) {
+      AppToast.info(
+        context,
+        'Nota guardada localmente. Se enviará al conectar.',
+      );
     }
   }
 
@@ -329,51 +495,110 @@ class _ConnectedPagesState extends State<ConnectedPages>
         context.watch<ConnectionViewModel>().state == InternetState.offline;
     final title = AppShell.destinations[_tab].label;
     final available = account.profile?['points'] as int? ?? 0;
-    final canAct =
+    final canActOnline =
         !offline &&
         !account.loading &&
         !account.working &&
         !_scanning &&
         !_signingOut;
+    final canScan = !account.working && !_scanning && !_signingOut;
+    final canLocate = !account.working && !_scanning && !_signingOut;
+
     final body = [
       if (offline)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
           child: Semantics(
             liveRegion: true,
-            child: const StatusPill(
-              label: 'Sin conexión',
-              icon: Icons.wifi_off_rounded,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: palette.notice,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: palette.brand.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const IconBadge(icon: Icons.wifi_off_rounded, size: 38),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Sin conexión · Modo local activo',
+                          style: TextStyle(
+                            color: palette.onNotice,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Puedes escanear QR y guardar en SQLite; se enviará automáticamente al volver internet.',
+                          style: TextStyle(
+                            color: palette.onNotice.withValues(alpha: 0.85),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      if (account.loading || account.working || _scanning)
+      if (account.loading || account.working || account.syncing || _scanning)
         const Padding(
           padding: EdgeInsets.only(bottom: AppSpacing.md),
           child: LinearProgressIndicator(semanticsLabel: 'Cargando'),
         ),
-      if (account.errorForTab(_tab) case final error?)
+      if (account.outbox.isNotEmpty && (_tab == 0 || _tab == 1))
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
-          child: Semantics(
-            liveRegion: true,
-            child: StateMessage(
-              icon: Icons.error_outline,
-              title: 'No se pudo actualizar',
-              message: error,
-              actionLabel: 'Reintentar',
-              onAction: canAct ? account.refresh : null,
-            ),
+          child: _OutboxBanner(
+            items: account.outbox,
+            offline: offline,
+            syncing: account.syncing,
+            onSync: () => _syncNow(),
+            onRetry: account.retryOutboxItem,
+            onDismiss: account.dismissOutboxItem,
           ),
         ),
+      if (!offline)
+        if (account.errorForTab(_tab) case final error?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Semantics(
+              liveRegion: true,
+              child: StateMessage(
+                icon: Icons.error_outline,
+                title: 'No se pudo actualizar',
+                message: error,
+                actionLabel: 'Reintentar',
+                onAction: canActOnline ? () => _syncNow() : null,
+              ),
+            ),
+          ),
       if (account.profile != null)
         ...switch (_tab) {
-          0 => _home(account, available, canAct),
-          1 => _recycling(account, canAct),
-          2 => _map(account, canAct, offline),
-          3 => _rewards(account, available, canAct),
-          _ => _profile(account),
-        },
+          0 => _home(account, available, canScan),
+          1 => _recycling(account, canScan),
+          2 => _map(account, canScan, canLocate, offline),
+          3 => _rewards(account, available, canActOnline),
+          _ => _profile(account, offline),
+        }
+      else if (offline && !account.loading)
+        StateMessage(
+          icon: Icons.qr_code_scanner_rounded,
+          title: 'Sin datos en caché aún',
+          message: 'Puedes escanear recibos QR ahora mismo: se guardarán en SQLite y se sincronizarán al conectar.',
+          actionLabel: 'Escanear QR del tacho',
+          onAction: canScan ? _scan : null,
+        ),
     ];
     return PopScope(
       canPop: _tab == 0,
@@ -393,15 +618,19 @@ class _ConnectedPagesState extends State<ConnectedPages>
               ),
             IconButton(
               tooltip: 'Actualizar',
-              onPressed: canAct ? account.refresh : null,
+              onPressed: canActOnline ? () => _syncNow() : null,
               icon: const WebIcon(Icons.refresh),
             ),
           ],
-          bottomAction: _tab == 1 && account.profile != null
+          bottomAction: _tab == 1
               ? FilledButton.icon(
-                  onPressed: canAct ? _scan : null,
+                  onPressed: canScan ? _scan : null,
                   icon: const WebIcon(Icons.qr_code_scanner),
-                  label: const Text('Escanear QR del tacho'),
+                  label: Text(
+                    offline
+                        ? 'Escanear QR (guardar local)'
+                        : 'Escanear QR del tacho',
+                  ),
                 )
               : null,
           children: body,
@@ -426,7 +655,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
   List<Widget> _home(
     ConnectedAccountViewModel account,
     int available,
-    bool canAct,
+    bool canScan,
   ) {
     final palette = AppPalette.of(context);
     final profile = account.profile!;
@@ -483,7 +712,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
             : '${next.threshold - earned} EcoPuntos para ${next.label}',
         onRegister: () {
           setState(() => _tab = 1);
-          if (canAct) unawaited(_scan());
+          if (canScan) unawaited(_scan());
         },
       ),
       const SizedBox(height: AppSpacing.md),
@@ -514,7 +743,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
           icon: Icons.history,
           title: 'Aún no tienes movimientos.',
           actionLabel: 'Escanear QR',
-          onAction: canAct ? _scan : null,
+          onAction: canScan ? _scan : null,
         )
       else if (account.activity.isNotEmpty)
         AppCard(
@@ -546,7 +775,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
     ];
   }
 
-  List<Widget> _recycling(ConnectedAccountViewModel account, bool canAct) {
+  List<Widget> _recycling(ConnectedAccountViewModel account, bool canScan) {
     final palette = AppPalette.of(context);
     final records = account.activity.where((row) => row['type'] == 'recycle');
     return [
@@ -558,13 +787,13 @@ class _ConnectedPagesState extends State<ConnectedPages>
           icon: Icons.recycling,
           title: 'Aún no hay depósitos en esta página del historial.',
           actionLabel: 'Escanear QR del tacho',
-          onAction: canAct ? _scan : null,
+          onAction: canScan ? _scan : null,
         ),
       for (final record in records)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: AppCard(
-            onTap: canAct ? () => _edit(record['id'] as String) : null,
+            onTap: canScan ? () => _edit(record['id'] as String) : null,
             child: Row(
               children: [
                 const IconBadge(icon: Icons.recycling),
@@ -590,7 +819,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
                 ),
                 IconButton(
                   tooltip: 'Ver depósito y editar nota',
-                  onPressed: canAct
+                  onPressed: canScan
                       ? () => _edit(record['id'] as String)
                       : null,
                   icon: const WebIcon(Icons.edit_note),
@@ -599,10 +828,10 @@ class _ConnectedPagesState extends State<ConnectedPages>
             ),
           ),
         ),
-      if (account.moreActivity) ...[
+      if (account.moreActivity && !_isOffline) ...[
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
-          onPressed: canAct
+          onPressed: canScan
               ? () => account.nextPage(redemptionsOnly: false)
               : null,
           child: const Text('Cargar más actividad'),
@@ -613,7 +842,8 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   List<Widget> _map(
     ConnectedAccountViewModel account,
-    bool canAct,
+    bool canScan,
+    bool canLocate,
     bool offline,
   ) {
     final palette = AppPalette.of(context);
@@ -681,7 +911,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
         const SizedBox(height: AppSpacing.md),
       ],
       OutlinedButton.icon(
-        onPressed: canAct && mapped.isNotEmpty ? account.findNearest : null,
+        onPressed: canLocate && mapped.isNotEmpty ? _locateNearest : null,
         icon: const WebIcon(Icons.my_location),
         label: const Text('Buscar el tacho más cercano'),
       ),
@@ -755,8 +985,11 @@ class _ConnectedPagesState extends State<ConnectedPages>
                 ),
                 IconButton(
                   tooltip: 'Escanear en ${point['name']}',
-                  onPressed: canAct
-                      ? () => _scan(pointId: point['id'] as String)
+                  onPressed: canScan
+                      ? () => _scan(
+                          pointId: point['id'] as String,
+                          pointName: point['name'] as String?,
+                        )
                       : null,
                   icon: const WebIcon(Icons.qr_code_scanner),
                 ),
@@ -1024,19 +1257,17 @@ class _ConnectedPagesState extends State<ConnectedPages>
             ),
           ),
         ),
-      if (account.moreRedemptions) ...[
+      if (account.moreRedemptions && canAct) ...[
         const SizedBox(height: AppSpacing.sm),
         OutlinedButton(
-          onPressed: canAct
-              ? () => account.nextPage(redemptionsOnly: true)
-              : null,
+          onPressed: () => account.nextPage(redemptionsOnly: true),
           child: const Text('Cargar más canjes'),
         ),
       ],
     ];
   }
 
-  List<Widget> _profile(ConnectedAccountViewModel account) {
+  List<Widget> _profile(ConnectedAccountViewModel account, bool offline) {
     final palette = AppPalette.of(context);
     final profile = account.profile!;
     final name = (profile['full_name'] as String?)?.trim();
@@ -1111,23 +1342,29 @@ class _ConnectedPagesState extends State<ConnectedPages>
         AppCard(
           padding: EdgeInsets.zero,
           child: ListTile(
+            enabled: !offline,
             leading: const IconBadge(
               icon: Icons.admin_panel_settings_outlined,
               size: 40,
             ),
             title: const Text('Administrar tachos y recompensas'),
+            subtitle: offline
+                ? const Text('Requiere conexión a internet')
+                : null,
             trailing: const WebIcon(Icons.chevron_right),
-            onTap: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  settings: const RouteSettings(name: '/admin'),
-                  builder: (_) => ConnectedCatalogView(
-                    repository: context.read<RemoteCatalogRepository>(),
-                  ),
-                ),
-              );
-              if (mounted) await account.refresh();
-            },
+            onTap: offline
+                ? null
+                : () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        settings: const RouteSettings(name: '/admin'),
+                        builder: (_) => ConnectedCatalogView(
+                          repository: context.read<RemoteCatalogRepository>(),
+                        ),
+                      ),
+                    );
+                    if (mounted) await account.refresh();
+                  },
           ),
         ),
       ],
@@ -1152,6 +1389,134 @@ class _ConnectedPagesState extends State<ConnectedPages>
         ),
       ),
     ];
+  }
+}
+
+class _OutboxBanner extends StatelessWidget {
+  const _OutboxBanner({
+    required this.items,
+    required this.offline,
+    required this.syncing,
+    required this.onSync,
+    required this.onRetry,
+    required this.onDismiss,
+  });
+
+  final List<OutboxItem> items;
+  final bool offline;
+  final bool syncing;
+  final VoidCallback onSync;
+  final Future<void> Function(String id) onRetry;
+  final Future<void> Function(String id) onDismiss;
+
+  String _itemTitle(OutboxItem item) => switch (item.kind) {
+    OutboxKind.claimCapture =>
+      'Depósito QR · ${item.payload['pointName'] ?? 'Tacho UNP'}',
+    OutboxKind.updateNote => 'Actualización de nota',
+    OutboxKind.redeemReward =>
+      'Canje · ${item.payload['title'] ?? 'Recompensa'}',
+    OutboxKind.cancelRedemption => 'Cancelación de canje',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final pendingCount = items
+        .where((i) => i.status == OutboxStatus.pending)
+        .length;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const IconBadge(icon: Icons.cloud_upload_outlined, size: 40),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pendingCount > 0
+                          ? '$pendingCount pendiente(s) por enviar'
+                          : 'Envíos por revisar',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      offline
+                          ? 'Guardado en SQLite. Se enviará al conectar.'
+                          : 'Listo para sincronizar con Supabase.',
+                      style: TextStyle(color: palette.textMuted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final item in items) ...[
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _itemTitle(item),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      StatusPill(
+                        label: item.status == OutboxStatus.failed
+                            ? 'Revisar'
+                            : 'En cola',
+                        highlighted: item.status == OutboxStatus.pending,
+                      ),
+                    ],
+                  ),
+                  if (item.errorMessage case final msg?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      msg,
+                      style: TextStyle(color: scheme.error, fontSize: 13),
+                    ),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      children: [
+                        if (!offline)
+                          TextButton(
+                            onPressed: syncing ? null : () => onRetry(item.id),
+                            child: const Text('Reintentar'),
+                          ),
+                        TextButton(
+                          onPressed: syncing ? null : () => onDismiss(item.id),
+                          child: const Text('Descartar'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (!offline && pendingCount > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton.icon(
+              onPressed: syncing ? null : onSync,
+              icon: const WebIcon(Icons.refresh),
+              label: Text(syncing ? 'Sincronizando…' : 'Sincronizar ahora'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../data/location/device_location.dart';
 import '../../domain/entities/geo_position.dart';
 import '../../domain/entities/recycling_point.dart';
 import '../../domain/errors/local_data_exception.dart';
@@ -41,6 +42,7 @@ class MapViewModel extends ChangeNotifier {
   GeoPosition? position;
   String? selected;
   String? error;
+  LocationRequirement? locationRequirement;
   bool loading = true;
   bool locating = false;
   bool importing = false;
@@ -61,6 +63,7 @@ class MapViewModel extends ChangeNotifier {
   Future<void> findNearest() async {
     if (locating) return;
     error = null;
+    locationRequirement = null;
     locating = true;
     _notify();
     try {
@@ -87,6 +90,9 @@ class MapViewModel extends ChangeNotifier {
         );
       }
       selected = ranked.first.point.id;
+    } on LocationRequirementException catch (e) {
+      locationRequirement = e.requirement;
+      error = e.message;
     } catch (e) {
       error = _message(e);
     } finally {

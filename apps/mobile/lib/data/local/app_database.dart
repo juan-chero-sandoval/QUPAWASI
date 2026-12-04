@@ -33,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -65,6 +65,14 @@ class AppDatabase extends _$AppDatabase {
         // Una base anterior ya recibió la siembra: no repetirla.
         await customStatement(
           "INSERT OR IGNORE INTO app_flags (key) VALUES ('seeded')",
+        );
+      }
+      if (from < 4) {
+        await m.createTable(connectedCache);
+        await m.createTable(syncOutbox);
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS sync_outbox_user_status '
+          'ON sync_outbox(user_id, status, created_at)',
         );
       }
     },

@@ -2,7 +2,8 @@ param(
     [switch]$Connected,
     [switch]$Release,
     [string]$SupabaseUrl,
-    [string]$SupabasePublishableKey
+    [string]$SupabasePublishableKey,
+    [string]$GoogleWebClientId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +62,9 @@ try {
             "--dart-define=SUPABASE_URL=$SupabaseUrl",
             "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SupabasePublishableKey"
         )
+        if (-not [string]::IsNullOrWhiteSpace($GoogleWebClientId)) {
+            $buildArgs += "--dart-define=GOOGLE_WEB_CLIENT_ID=$GoogleWebClientId"
+        }
     }
     & flutter @buildArgs
     Assert-Exit "flutter build apk --$buildMode"

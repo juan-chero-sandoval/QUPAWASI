@@ -12,10 +12,13 @@ profundas `/admin/...`), se pulió la ubicación de elementos y estética en vis
 locales y conectadas con `ui-ux-pro-max` + `MASTER.md`, y se corrigieron errores
 pendientes de compilación/análisis/pruebas de C06 (`WebIcon.assets`,
 `ConnectionStatusChip`, aviso local en bienvenida y contraste de iconos SVG).
-Validación ejecutada localmente: **240 pruebas aprobadas** (incluyendo layout
-320–800 dp hasta texto 2×, accesibilidad/contraste claro/oscuro y pruebas del
-escáner QR y modales), `dart analyze` limpio, formato verificado y contexto
-documental OK.
+Validación ejecutada localmente: **245 pruebas aprobadas** (incluyendo layout
+320–800 dp hasta texto 2×, accesibilidad/contraste claro/oscuro, escáner QR y
+modales, caché/cola SQLite v4 `connected_cache`/`sync_outbox` con sincronización
+automática al recuperar internet, solicitud directa de permisos GPS con
+reanudación automática en Mapa y selector modal nativo de cuentas Google con
+`google_sign_in` + `signInWithIdToken` vía `GOOGLE_WEB_CLIENT_ID`), `dart analyze`
+limpio, formato verificado y contexto documental OK.
 
 Ampliación previa «resuelve lo que falta»: administración conectada implementada con
 rol real, revisión optimista, reintentos de alta e historial conservado. El

@@ -13,7 +13,7 @@ void main() {
   setUp(() async => f = await LocalFixture.open());
   tearDown(() async => f.dispose());
 
-  test('base inicial v3: tres puntos activos, coordenadas desconocidas y cero registros', () async {
+  test('base inicial v4: tres puntos activos, coordenadas desconocidas y cero registros', () async {
     final points = await f.services.overview.listPoints();
     expect(points, hasLength(3));
     expect(
@@ -29,7 +29,7 @@ void main() {
       (await f.db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      3,
+      4,
     );
   });
 
