@@ -102,6 +102,19 @@ abstract class ConnectedSyncStore {
   Future<void> markFailed(String id, String errorMessage);
   Future<void> markPending(String id);
   Future<void> remove(String id);
+
+  /// `RF-BG-12`: elimina caché de cuentas distintas al usuario activo.
+  Future<int> purgeOtherUsersCache(String activeUserId) async => 0;
+
+  /// `RF-BG-12`: marca como fallidos los recibos QR en cola que exceden [maxAge].
+  Future<int> expireStaleOutboxCaptures(
+    String userId,
+    Duration maxAge, {
+    DateTime? now,
+  }) async => 0;
+
+  /// `RF-BG-12`: depura borradores huérfanos de formularios mayores a [maxAge].
+  Future<int> purgeOldFormDrafts(Duration maxAge, {DateTime? now}) async => 0;
 }
 
 /// Persiste en SQLite (`connected_cache` y `sync_outbox`) la última vista
@@ -268,5 +281,55 @@ class SqliteConnectedSyncStore implements ConnectedSyncStore {
   @override
   Future<void> remove(String id) async {
     await _db.customStatement('DELETE FROM sync_outbox WHERE id = ?', [id]);
+  }
+
+  @override
+  Future<int> purgeOtherUsersCache(String activeUserId) async {
+    return _db.customUpdate(
+      'DELETE FROM connected_cache WHERE user_id <> ?',
+      variables: [Variable<String>(activeUserId)],
+      updates: {_db.connectedCache},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
+  @override
+  Future<int> expireStaleOutboxCaptures(
+    String userId,
+    Duration maxAge, {
+    DateTime? now,
+  }) async {
+    final reference = (now ?? DateTime.now()).toUtc();
+    final cutoffMs = reference.subtract(maxAge).millisecondsSinceEpoch;
+    final nowMs = reference.millisecondsSinceEpoch;
+    return _db.customUpdate(
+      'UPDATE sync_outbox SET status = \'failed\', '
+      'error_message = ?, updated_at = ? '
+      'WHERE user_id = ? AND kind = ? AND status = \'pending\' '
+      'AND created_at < ?',
+      variables: [
+        const Variable<String>(
+          'Este registro superó el tiempo máximo de envío.',
+        ),
+        Variable<int>(nowMs),
+        Variable<String>(userId),
+        Variable<String>(OutboxKind.claimCapture.dbValue),
+        Variable<int>(cutoffMs),
+      ],
+      updates: {_db.syncOutbox},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  @override
+  Future<int> purgeOldFormDrafts(Duration maxAge, {DateTime? now}) async {
+    final reference = (now ?? DateTime.now()).toUtc();
+    final cutoffMs = reference.subtract(maxAge).millisecondsSinceEpoch;
+    return _db.customUpdate(
+      'DELETE FROM form_drafts WHERE updated_at < ?',
+      variables: [Variable<int>(cutoffMs)],
+      updates: {_db.formDrafts},
+      updateKind: UpdateKind.delete,
+    );
   }
 }

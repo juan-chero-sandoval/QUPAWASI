@@ -29,8 +29,10 @@ import '../home/widgets/points_summary_card.dart';
 import '../recycling/qr_camera_view.dart';
 import '../settings/app_settings_view_model.dart';
 import '../shell/app_shell.dart';
+import 'background_sync_view_model.dart';
 import 'connected_account_view_model.dart';
 import 'connected_catalog_view.dart';
+import 'widgets/background_settings_card.dart';
 import 'widgets/material_format.dart';
 import 'widgets/offline_map_notice.dart';
 import 'widgets/redemption_code_sheet.dart';
@@ -45,11 +47,15 @@ class ConnectedPages extends StatefulWidget {
     required this.settings,
     required this.onSignOut,
     this.scanQr,
+    this.initialTab = 0,
+    this.tabRequests,
   });
 
   final AppSettingsViewModel settings;
   final Future<void> Function() onSignOut;
   final Future<String?> Function()? scanQr;
+  final int initialTab;
+  final Stream<int>? tabRequests;
 
   @override
   State<ConnectedPages> createState() => _ConnectedPagesState();
@@ -64,6 +70,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
   bool _retryLocateOnResume = false;
   String? _rewardCategory;
   InternetState _lastInternetState = InternetState.unknown;
+  StreamSubscription<int>? _tabSubscription;
 
   late final ConnectedAccountViewModel _account = context
       .read<ConnectedAccountViewModel>();
@@ -75,9 +82,30 @@ class _ConnectedPagesState extends State<ConnectedPages>
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab.clamp(0, AppShell.destinations.length - 1);
+    _subscribeTabRequests(widget.tabRequests);
     WidgetsBinding.instance.addObserver(this);
     _lastInternetState = _connection.state;
     _connection.addListener(_onConnectionChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ConnectedPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabRequests != widget.tabRequests) {
+      unawaited(_tabSubscription?.cancel());
+      _subscribeTabRequests(widget.tabRequests);
+    }
+  }
+
+  void _subscribeTabRequests(Stream<int>? stream) {
+    _tabSubscription = stream?.listen((tab) {
+      if (!mounted) return;
+      final clamped = tab.clamp(0, AppShell.destinations.length - 1);
+      if (_tab != clamped) {
+        setState(() => _tab = clamped);
+      }
+    });
   }
 
   void _onConnectionChanged() {
@@ -93,7 +121,15 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(_account.scheduleBackgroundFlushOnPause());
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
+    final backgroundVm = context.read<BackgroundSyncViewModel?>();
+    if (backgroundVm != null) {
+      unawaited(backgroundVm.refreshStatus());
+    }
     if (_retryLocateOnResume) {
       _retryLocateOnResume = false;
       unawaited(_locateNearest());
@@ -106,6 +142,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   @override
   void dispose() {
+    unawaited(_tabSubscription?.cancel());
     _connection.removeListener(_onConnectionChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -1301,6 +1338,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   List<Widget> _profile(ConnectedAccountViewModel account, bool offline) {
     final palette = AppPalette.of(context);
+    final backgroundVm = context.watch<BackgroundSyncViewModel?>();
     final profile = account.profile!;
     final name = (profile['full_name'] as String?)?.trim();
     final displayName = (name == null || name.isEmpty) ? 'Mi cuenta' : name;
@@ -1420,6 +1458,10 @@ class _ConnectedPagesState extends State<ConnectedPages>
           ],
         ),
       ),
+      if (backgroundVm != null) ...[
+        const SectionHeader(title: 'Notificaciones y segundo plano'),
+        BackgroundSettingsCard(viewModel: backgroundVm),
+      ],
     ];
   }
 }
