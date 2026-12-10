@@ -1,5 +1,39 @@
 # Arquitectura y contratos comunes
 
+## Servicios en segundo plano (`SSB-01`–`SSB-05`)
+
+Especificación completa en [Servicios en segundo plano](SERVICIOS_SEGUNDO_PLANO.md).
+Implementados exclusivamente para el modo conectado (`SUPABASE_TRANSACTIONS=true`);
+el modo académico local (`QupaWasiApp`) no inicializa `WorkManager` ni genera
+tráfico de red en segundo plano (`RF-BG-15`).
+
+- **Dominio puro (`apps/mobile/lib/domain/`):** `BackgroundWorkScheduler`
+  (`NoopBackgroundWorkScheduler` para modo local/pruebas), entidades inmutables
+  `BackgroundPreferences` / `BackgroundSyncStatus` / `BackgroundSyncSummary` y
+  evaluador `StreakReminderEvaluator` (franja local 18:00–20:59, máximo 1 aviso
+  por día, requiere `streakDays >= 1` y ausencia de reciclaje hoy en caché o cola).
+- **Datos y ejecución headless (`apps/mobile/lib/data/background/`):**
+  `OutboxSyncRunner` (`SSB-01`, cola FIFO idempotente + `pendingReward` +
+  refresco `connected_cache`), `CatalogRefreshRunner` (`SSB-02`, cada 12 h con
+  batería no baja), `StreakReminderRunner` (`SSB-03`, evaluación puramente local),
+  `LocalMaintenanceRunner` (`SSB-04`, semanal con dispositivo inactivo: purga
+  caché de otras cuentas, expira capturas QR en cola > 24 h y depura
+  `form_drafts` > 30 días sin afectar datos activos) y `WorkmanagerScheduler`
+  con política exponencial y `scheduleExpeditedSync` (`SSB-05`, al pausar app
+  con pendientes).
+- **Seguridad y concurrencia:** `AppDatabase` activa `PRAGMA journal_mode = WAL`
+  junto con `PRAGMA busy_timeout = 5000`; `qupawasiBackgroundDispatcher`
+  recupera la sesión desde `FlutterSecureStorage` (`qupawasi.auth.<host>`),
+  nunca via `inputData` de `WorkManager`, revalida `@alumnos.unp.edu.pe` y
+  cierra `SupabaseClient` y `AppDatabase` en `finally`. El cierre de sesión
+  cancela todas las tareas programadas, notificaciones y estado de sesión.
+- **Notificaciones y UI Perfil:** `FlutterLocalNotificationsService` crea los
+  canales Android `qupawasi_sync` y `qupawasi_streak` con deep link JSON
+  (`{"targetTab": 1|3}`), solicita `POST_NOTIFICATIONS` solo al activar avisos
+  opt-in y degrada en silencio si se deniega. `BackgroundSettingsCard` en
+  Perfil muestra estado de última sincronización, alerta `reauthRequired` e
+  interruptores persistidos en `qupawasi.v1.bg.*`.
+
 ## Recuperación C06
 
 Endurecimiento Integrante 1 (`OBS-01`–`OBS-10`, migración aditiva

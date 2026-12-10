@@ -77,6 +77,19 @@ class _MemorySyncStore implements ConnectedSyncStore {
   Future<void> remove(String id) async {
     _items.removeWhere((e) => e.id == id);
   }
+
+  @override
+  Future<int> purgeOtherUsersCache(String activeUserId) async => 0;
+
+  @override
+  Future<int> expireStaleOutboxCaptures(
+    String userId,
+    Duration maxAge, {
+    DateTime? now,
+  }) async => 0;
+
+  @override
+  Future<int> purgeOldFormDrafts(Duration maxAge, {DateTime? now}) async => 0;
 }
 
 class _Obs1FakeRepo extends SupabaseAccountRepository {

@@ -1,5 +1,46 @@
 # Estado y siguiente turno
 
+## Servicios en segundo plano (`SSB-01`–`SSB-05`) · rama `codex/bg-servicios-segundo-plano`
+
+Implementación completa sobre `main` (`bf0696d`) de los requisitos funcionales
+(`RF-BG-01`–`RF-BG-15`) y no funcionales (`RNF-BG-01`–`RNF-BG-16`) detallados en
+[Servicios en segundo plano](SERVICIOS_SEGUNDO_PLANO.md):
+
+- **Dependencias y configuración Android:** agregados `workmanager ^0.10.10` y
+  `flutter_local_notifications ^23.0.4`, permiso mínimo `POST_NOTIFICATIONS` en
+  `AndroidManifest.xml` (sin `ACCESS_BACKGROUND_LOCATION` ni exención de
+  batería) y core library desugaring (`desugar_jdk_libs:2.1.4`) en
+  `build.gradle.kts`.
+- **Dominio puro y almacenamiento concurrente:** `BackgroundWorkScheduler`,
+  entidades `BackgroundPreferences`/`BackgroundSyncStatus`/`BackgroundSyncSummary`
+  y `StreakReminderEvaluator` en `apps/mobile/lib/domain/`; `AppDatabase` activa
+  `PRAGMA journal_mode = WAL` junto con `busy_timeout = 5000`; `ConnectedSyncStore`
+  añade limpieza de caché de otras cuentas, expiración de capturas QR en cola > 24 h
+  y purga de borradores > 30 días sin tocar datos activos.
+- **Runners, dispatcher headless y WorkManager:** `OutboxSyncRunner` (`SSB-01`),
+  `CatalogRefreshRunner` (`SSB-02`), `StreakReminderRunner` (`SSB-03`),
+  `LocalMaintenanceRunner` (`SSB-04`), `WorkmanagerScheduler` (incluyendo
+  `scheduleExpeditedSync` para `SSB-05`), `qupawasiBackgroundDispatcher`
+  (recuperación de sesión desde `FlutterSecureStorage`, revalidación de dominio
+  `@alumnos.unp.edu.pe` y cierre garantizado de cliente y SQLite en `finally`) y
+  `FlutterLocalNotificationsService` (canales `qupawasi_sync`/`qupawasi_streak`
+  con deep link JSON y degradación elegante sin permisos).
+- **UI y aislamiento del modo académico:** `BackgroundSyncViewModel` y
+  `BackgroundSettingsCard` integrados en Perfil del modo conectado, junto con
+  `AppLifecycleState.paused`/`resumed`, deep links a pestañas en `ConnectedPages`
+  y cancelación total de tareas/notificaciones al cerrar sesión en `ConnectedApp`.
+  El modo académico offline (`QupaWasiApp`) no inicializa `WorkManager` ni genera
+  tráfico en segundo plano.
+- **Validación ejecutada:** `dart format --output=none --set-exit-if-changed lib test`,
+  `dart analyze lib test` (`No issues found!`), **274 pruebas aprobadas**
+  (`flutter test --no-pub`, incluyendo 12 pruebas nuevas de runners, SQLite WAL,
+  mantenimiento, ViewModel y widgets), `python3 scripts/validar_contexto.py` y
+  `git diff --check`.
+- **Pendientes / bloqueos reales:** compilación de APK Android con Gradle y
+  recorrido manual en dispositivo físico Android 13+ (`BG-01`–`BG-05`: Doze/red
+  recuperada, permisos `POST_NOTIFICATIONS`, deep link al tocar notificación y
+  cierre de sesión).
+
 ## Integración en `main` — Observaciones Integrante 1 (`OBS-01`–`OBS-10`) e Integrante 2 (`OBS-11`–`OBS-21`)
 
 Ambas ramas (`codex/obs-i1-acceso-mapa-qr` y `codex/obs-i2-premios-canjes-autosync`) integradas en `main` preservando sus commits.

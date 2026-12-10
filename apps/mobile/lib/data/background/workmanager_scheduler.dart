@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:workmanager/workmanager.dart';
+
+import '../../domain/services/background_work_scheduler.dart';
+import 'background_dispatcher.dart';
+
+/// Adaptador Android/iOS sobre `workmanager` que implementa `SSB-01`..`SSB-05`
+/// sin colocar jamás secretos ni datos personales en `inputData` (`RNF-BG-09`).
+class WorkmanagerScheduler extends BackgroundWorkScheduler {
+  WorkmanagerScheduler();
+
+  bool _initialized = false;
+
+  bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized || !_supported) return;
+    try {
+      await Workmanager().initialize(qupawasiBackgroundDispatcher);
+      _initialized = true;
+    } catch (_) {
+      // Degradación elegante si el entorno no soporta el canal nativo.
+    }
+  }
+
+  @override
+  Future<void> scheduleOutboxSync() async {
+    if (!_supported) return;
+    await initialize();
+    try {
+      await Workmanager().registerOneOffTask(
+        BackgroundWorkScheduler.outboxSyncTask,
+        BackgroundWorkScheduler.outboxSyncTask,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(seconds: 30),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> scheduleExpeditedSync() async {
+    if (!_supported) return;
+    await initialize();
+    try {
+      await Workmanager().registerOneOffTask(
+        BackgroundWorkScheduler.expeditedSyncTask,
+        BackgroundWorkScheduler.expeditedSyncTask,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+        expedited: true,
+        outOfQuotaPolicy: OutOfQuotaPolicy.runAsNonExpeditedWorkRequest,
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(seconds: 30),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> schedulePeriodicCatalogRefresh({
+    Duration frequency = const Duration(hours: 12),
+  }) async {
+    if (!_supported) return;
+    await initialize();
+    try {
+      await Workmanager().registerPeriodicTask(
+        BackgroundWorkScheduler.catalogRefreshTask,
+        BackgroundWorkScheduler.catalogRefreshTask,
+        frequency: frequency,
+        constraints: Constraints(
+          networkType: NetworkType.connected,
+          requiresBatteryNotLow: true,
+        ),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(minutes: 5),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> cancelPeriodicCatalogRefresh() async {
+    if (!_supported) return;
+    try {
+      await Workmanager().cancelByUniqueName(
+        BackgroundWorkScheduler.catalogRefreshTask,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> scheduleDailyStreakReminder() async {
+    if (!_supported) return;
+    await initialize();
+    try {
+      // Evaluación puramente local cada 2 h; `StreakReminderEvaluator` restringe
+      // a la franja 18:00–20:59 y máximo 1 notificación por día calendario.
+      await Workmanager().registerPeriodicTask(
+        BackgroundWorkScheduler.streakReminderTask,
+        BackgroundWorkScheduler.streakReminderTask,
+        frequency: const Duration(hours: 2),
+        constraints: Constraints(requiresBatteryNotLow: true),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> cancelStreakReminder() async {
+    if (!_supported) return;
+    try {
+      await Workmanager().cancelByUniqueName(
+        BackgroundWorkScheduler.streakReminderTask,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> scheduleWeeklyMaintenance() async {
+    if (!_supported) return;
+    await initialize();
+    try {
+      await Workmanager().registerPeriodicTask(
+        BackgroundWorkScheduler.localMaintenanceTask,
+        BackgroundWorkScheduler.localMaintenanceTask,
+        frequency: const Duration(days: 7),
+        constraints: Constraints(
+          requiresBatteryNotLow: true,
+          requiresDeviceIdle: true,
+        ),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    if (!_supported) return;
+    try {
+      await Workmanager().cancelAll();
+    } catch (_) {}
+  }
+}

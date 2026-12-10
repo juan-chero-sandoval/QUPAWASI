@@ -13,6 +13,7 @@ import '../../domain/entities/geo_position.dart';
 import '../../domain/entities/recycling_point.dart';
 import '../../domain/errors/local_data_exception.dart';
 import '../../domain/policies/nearest_point.dart';
+import '../../domain/services/background_work_scheduler.dart';
 
 enum AccountSection { profile, activity, rewards, redemptions, points, pending }
 
@@ -30,6 +31,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   ConnectedAccountViewModel(
     this._repository, {
     this.offlineStore,
+    this.scheduler = const NoopBackgroundWorkScheduler(),
     Future<GeoPosition> Function()? locate,
     this.reconnectRetryDelays = const [
       Duration(milliseconds: 1500),
@@ -39,6 +41,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
 
   final SupabaseAccountRepository _repository;
   final ConnectedSyncStore? offlineStore;
+  final BackgroundWorkScheduler scheduler;
   final Future<GeoPosition> Function() _locate;
   final List<Duration> reconnectRetryDelays;
 
@@ -404,6 +407,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
       ),
     );
     outbox = await store.listOutbox(_repository.userId);
+    unawaited(scheduler.scheduleOutboxSync());
     _notify();
     return true;
   }
@@ -456,6 +460,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
           ),
         );
         outbox = await store.listOutbox(_repository.userId);
+        unawaited(scheduler.scheduleOutboxSync());
         return SyncWriteOutcome.queued;
       }
       final message = accountError(failure);
@@ -537,6 +542,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
         .toList();
     _cacheSection('activity', activity);
     outbox = await store.listOutbox(_repository.userId);
+    unawaited(scheduler.scheduleOutboxSync());
   }
 
   Future<AccountRow?> record(String recordId, {bool offline = false}) async {
@@ -564,8 +570,20 @@ class ConnectedAccountViewModel extends ChangeNotifier {
         pendingReward = await _repository.loadPending();
       }
     });
-    if (saved) await refresh();
+    if (saved) {
+      await refresh();
+    } else if (pendingReward != null) {
+      unawaited(scheduler.scheduleOutboxSync());
+    }
     return result;
+  }
+
+  /// Programa un trabajo expedito corto al pasar la app a segundo plano con
+  /// operaciones pendientes (`SSB-05`).
+  Future<void> scheduleBackgroundFlushOnPause() async {
+    if (pendingSyncCount > 0 || pendingReward != null) {
+      await scheduler.scheduleExpeditedSync();
+    }
   }
 
   /// Reintenta automáticamente un canje pendiente al recuperar conexión usando

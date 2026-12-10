@@ -79,6 +79,12 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA busy_timeout = 5000');
+      try {
+        // Habilita lectura/escritura concurrente segura entre UI y WorkManager (`RNF-BG-06`).
+        await customStatement('PRAGMA journal_mode = WAL');
+      } catch (_) {
+        // Las bases en memoria no usan WAL; continuar sin fallar.
+      }
       await transaction(() async {
         // Sembrar una sola vez: lo que el administrador borre no reaparece.
         final seeded = await customSelect(
