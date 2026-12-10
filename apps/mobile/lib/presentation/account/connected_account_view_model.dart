@@ -53,8 +53,78 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   bool _hydrated = false;
   bool _disposed = false;
   String? error;
+  String? actionError;
   LocationRequirement? locationRequirement;
   final Map<AccountSection, String> sectionErrors = {};
+
+  DateTime? _cooldownUntil;
+  Timer? _cooldownTimer;
+
+  static final RegExp _cooldownSecondsPattern = RegExp(
+    r'espera\s+(\d+)\s+segundo',
+    caseSensitive: false,
+  );
+
+  static bool isCooldownMessage(String message) {
+    final lower = message.toLowerCase();
+    return lower.contains('espera') && lower.contains('segundo');
+  }
+
+  static int? parseCooldownSeconds(String message) {
+    final match = _cooldownSecondsPattern.firstMatch(message);
+    if (match != null) {
+      final parsed = int.tryParse(match.group(1)!);
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    return isCooldownMessage(message) ? 30 : null;
+  }
+
+  int get cooldownRemainingSeconds {
+    final until = _cooldownUntil;
+    if (until == null) return 0;
+    final diffMs = until.difference(DateTime.now()).inMilliseconds;
+    if (diffMs <= 0) return 0;
+    return (diffMs / 1000).ceil();
+  }
+
+  bool get isOnCooldown => cooldownRemainingSeconds > 0;
+
+  void clearActionError() {
+    if (actionError == null) return;
+    actionError = null;
+    _notify();
+  }
+
+  void _startCooldown(int seconds) {
+    if (seconds <= 0 || _disposed) return;
+    _cooldownTimer?.cancel();
+    _cooldownUntil = DateTime.now().add(Duration(seconds: seconds));
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_disposed || cooldownRemainingSeconds <= 0) {
+        timer.cancel();
+        _cooldownTimer = null;
+        _cooldownUntil = null;
+      }
+      _notify();
+    });
+    _notify();
+  }
+
+  bool isCaptureAlreadyRegistered(String captureId) {
+    final target = captureId.trim().toLowerCase();
+    return activity.any(
+      (row) => (row['capture_id'] as String?)?.toLowerCase() == target,
+    );
+  }
+
+  bool isCaptureAlreadyQueued(String captureId) {
+    final target = captureId.trim().toLowerCase();
+    return outbox.any(
+      (item) =>
+          item.kind == OutboxKind.claimCapture &&
+          item.dedupKey.toLowerCase() == target,
+    );
+  }
 
   int get pendingSyncCount =>
       outbox.where((item) => item.status == OutboxStatus.pending).length;
@@ -332,6 +402,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     if (working || loading || _disposed) return SyncWriteOutcome.failed;
     working = true;
     error = null;
+    actionError = null;
     locationRequirement = null;
     _notify();
     try {
@@ -345,14 +416,14 @@ class ConnectedAccountViewModel extends ChangeNotifier {
       return SyncWriteOutcome.synced;
     } on LocationRequirementException catch (failure) {
       locationRequirement = failure.requirement;
-      error = failure.message;
+      actionError = failure.message;
       return SyncWriteOutcome.failed;
     } on LocalDataException catch (failure) {
-      error = failure.message;
+      actionError = failure.message;
       return SyncWriteOutcome.failed;
     } catch (failure) {
       final store = offlineStore;
-      if (_isTransientError(failure) && store != null) {
+      if (isTransientError(failure) && store != null) {
         final now = DateTime.now().toUtc();
         await store.enqueue(
           OutboxItem(
@@ -372,7 +443,12 @@ class ConnectedAccountViewModel extends ChangeNotifier {
         outbox = await store.listOutbox(_repository.userId);
         return SyncWriteOutcome.queued;
       }
-      error = accountError(failure);
+      final message = accountError(failure);
+      actionError = message;
+      final waitSeconds = parseCooldownSeconds(message);
+      if (waitSeconds != null) {
+        _startCooldown(waitSeconds);
+      }
       return SyncWriteOutcome.failed;
     } finally {
       working = false;
@@ -409,7 +485,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
       await refresh();
       return SyncWriteOutcome.synced;
     } catch (failure) {
-      if (_isTransientError(failure) && offlineStore != null) {
+      if (isTransientError(failure) && offlineStore != null) {
         await _queueNote(recordId, note);
         return SyncWriteOutcome.queued;
       }
@@ -455,7 +531,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     try {
       return await _repository.recyclingRecord(recordId);
     } catch (failure) {
-      if (_isTransientError(failure)) {
+      if (isTransientError(failure)) {
         return activity.where((row) => row['id'] == recordId).firstOrNull;
       }
       rethrow;
@@ -525,11 +601,18 @@ class ConnectedAccountViewModel extends ChangeNotifier {
           await store.remove(item.id);
           synced++;
         } catch (failure) {
-          if (_isTransientError(failure)) {
+          if (isTransientError(failure)) {
             // Sigue sin red estable: conservar pendientes para el próximo intento.
             break;
           }
-          await store.markFailed(item.id, accountError(failure));
+          final message = accountError(failure);
+          final waitSeconds = parseCooldownSeconds(message);
+          if (waitSeconds != null) {
+            // Cooldown temporal del servidor: conservar pendiente sin marcar error definitivo.
+            _startCooldown(waitSeconds);
+            break;
+          }
+          await store.markFailed(item.id, message);
           failed++;
         }
       }
@@ -565,7 +648,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     _notify();
   }
 
-  static bool _isTransientError(Object error) =>
+  static bool isTransientError(Object error) =>
       error is TimeoutException ||
       error is SocketException ||
       error is http.ClientException;
@@ -601,6 +684,8 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
     super.dispose();
   }
 }

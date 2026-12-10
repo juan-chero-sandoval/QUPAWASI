@@ -40,15 +40,22 @@ void main() {
       initialLocation: AppRoutes.map,
       local: local,
       locate: () async => const GeoPosition(0, 0),
+      internetChanges: Stream<bool>.value(false),
     );
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byType(TileLayer), findsNothing);
+    expect(
+      find.text('Mapa geográfico no disponible sin conexión a Internet.'),
+      findsOneWidget,
+    );
     await tapVisible(tester, find.text('Usar mi ubicación'));
     expect(
-      find.textContaining('Más cercano: Cercano de prueba'),
+      find.textContaining('Más cercano: Cercano de prueba · 111 m'),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.my_location), findsNWidgets(2));
+    await scrollTo(tester, find.text('Lejano de prueba'));
+    expect(find.textContaining('111.2 km en línea recta'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

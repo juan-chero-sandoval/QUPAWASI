@@ -32,7 +32,7 @@ class SupabaseAccountRepository {
   final _preferences = SharedPreferencesAsync();
 
   static const _activityColumns =
-      'id,type,items,point_name,point_id,note,source,points,created_at,reward_title,label';
+      'id,type,items,point_name,point_id,capture_id,note,source,points,created_at,reward_title,label';
 
   String get _pendingKey => 'qupawasi.remote.pending.$userId';
 
@@ -119,7 +119,9 @@ class SupabaseAccountRepository {
         .rpc('preview_mobile_capture', params: {'p_capture_id': captureId})
         .maybeSingle();
     if (row == null) {
-      throw const AccountFailure('La captura expiró o ya no está disponible.');
+      throw const AccountFailure(
+        'Este código QR ha caducado o ya no está disponible.',
+      );
     }
     return Map<String, dynamic>.from(row as Map);
   });

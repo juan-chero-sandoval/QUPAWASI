@@ -20,6 +20,8 @@ import '../../core/widgets/brand_surfaces.dart';
 import '../../core/widgets/state_message.dart';
 import '../../data/location/device_location.dart';
 import '../../domain/entities/deposit_qr.dart';
+import '../../domain/policies/nearest_point.dart';
+import '../account/widgets/offline_map_notice.dart';
 import '../common/connection_view_model.dart';
 import 'map_view_model.dart';
 
@@ -154,8 +156,9 @@ class _BodyState extends State<_Body> with WidgetsBindingObserver {
     final palette = AppPalette.of(context);
     // Las teselas y la superficie del mapa son claras en ambos temas.
     const mapPalette = AppPalette.light;
-    final online =
-        context.watch<ConnectionViewModel>().state == InternetState.online;
+    final connectionState = context.watch<ConnectionViewModel>().state;
+    final online = connectionState == InternetState.online;
+    final offline = connectionState == InternetState.offline;
     final geographic = vm.points
         .where((p) => validCoordinates(p.latitude, p.longitude))
         .toList();
@@ -195,68 +198,74 @@ class _BodyState extends State<_Body> with WidgetsBindingObserver {
         if (geographic.isNotEmpty) ...[
           Container(
             decoration: BoxDecoration(
+              color: palette.surface,
               borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
               border: Border.all(color: palette.border),
             ),
             clipBehavior: Clip.antiAlias,
             child: SizedBox(
               height: 260,
-              child: FlutterMap(
-                key: ValueKey(
-                  '${vm.selected}-${vm.position?.latitude}-${geographic.map((p) => '${p.id}:${p.latitude}:${p.longitude}').join(',')}',
-                ),
-                options: MapOptions(
-                  initialCenter:
-                      validCoordinates(point?.latitude, point?.longitude)
-                      ? LatLng(point!.latitude!, point.longitude!)
-                      : LatLng(
-                          geographic.first.latitude!,
-                          geographic.first.longitude!,
-                        ),
-                  initialZoom: 16,
-                ),
+              child: Stack(
                 children: [
-                  if (online)
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'pe.edu.unp.qupawasi',
+                  FlutterMap(
+                    key: ValueKey(
+                      '${vm.selected}-${vm.position?.latitude}-${geographic.map((p) => '${p.id}:${p.latitude}:${p.longitude}').join(',')}',
                     ),
-                  MarkerLayer(
-                    markers: [
-                      for (final p in geographic)
-                        Marker(
-                          point: LatLng(p.latitude!, p.longitude!),
-                          width: 48,
-                          height: 48,
-                          child: IconButton(
-                            tooltip: p.name,
-                            onPressed: () => vm.select(p.id),
-                            icon: WebIcon(
-                              Icons.location_on,
-                              color: p.id == vm.selected
-                                  ? mapPalette.brandStrong
-                                  : mapPalette.textMuted,
-                              size: 36,
+                    options: MapOptions(
+                      initialCenter:
+                          validCoordinates(point?.latitude, point?.longitude)
+                          ? LatLng(point!.latitude!, point.longitude!)
+                          : LatLng(
+                              geographic.first.latitude!,
+                              geographic.first.longitude!,
                             ),
-                          ),
+                      initialZoom: 16,
+                    ),
+                    children: [
+                      if (online)
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'pe.edu.unp.qupawasi',
                         ),
-                      if (vm.position != null)
-                        Marker(
-                          point: LatLng(
-                            vm.position!.latitude,
-                            vm.position!.longitude,
-                          ),
-                          child: Tooltip(
-                            message: 'Tu ubicación',
-                            child: WebIcon(
-                              Icons.my_location,
-                              color: mapPalette.brand,
+                      MarkerLayer(
+                        markers: [
+                          for (final p in geographic)
+                            Marker(
+                              point: LatLng(p.latitude!, p.longitude!),
+                              width: 48,
+                              height: 48,
+                              child: IconButton(
+                                tooltip: p.name,
+                                onPressed: () => vm.select(p.id),
+                                icon: WebIcon(
+                                  Icons.location_on,
+                                  color: p.id == vm.selected
+                                      ? mapPalette.brandStrong
+                                      : mapPalette.textMuted,
+                                  size: 36,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                          if (vm.position != null)
+                            Marker(
+                              point: LatLng(
+                                vm.position!.latitude,
+                                vm.position!.longitude,
+                              ),
+                              child: Tooltip(
+                                message: 'Tu ubicación',
+                                child: WebIcon(
+                                  Icons.my_location,
+                                  color: mapPalette.brand,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
+                  if (offline) const OfflineMapNotice(),
                 ],
               ),
             ),
@@ -302,7 +311,7 @@ class _BodyState extends State<_Body> with WidgetsBindingObserver {
                 Expanded(
                   child: Text(
                     'Más cercano: ${nearest.point.name} · '
-                    '${nearest.meters.round()} m',
+                    '${formatDistanceMeters(nearest.meters)}',
                     style: TextStyle(
                       color: palette.onNotice,
                       fontWeight: FontWeight.w700,
@@ -341,7 +350,10 @@ class _BodyState extends State<_Body> with WidgetsBindingObserver {
                     ),
                   ),
                   if (distances[point.id] case final meters?)
-                    StatusPill(label: '${meters.round()} m', highlighted: true),
+                    StatusPill(
+                      label: formatDistanceMeters(meters),
+                      highlighted: true,
+                    ),
                 ],
               ),
             ),
@@ -393,7 +405,7 @@ class _BodyState extends State<_Body> with WidgetsBindingObserver {
                             ),
                             if (distances[p.id] != null)
                               Text(
-                                '${distances[p.id]!.round()} m en línea recta',
+                                '${formatDistanceMeters(distances[p.id]!)} en línea recta',
                                 style: TextStyle(
                                   color: palette.textMuted,
                                   fontSize: 13,

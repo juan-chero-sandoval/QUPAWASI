@@ -11,6 +11,16 @@ double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
   return 6371000 * 2 * atan2(sqrt(a.clamp(0, 1)), sqrt((1 - a).clamp(0, 1)));
 }
 
+/// Formatea una distancia en metros para lectura humana:
+/// - Menor a 1000 m (redondeado): metros enteros (ej. "450 m").
+/// - Igual o mayor a 1000 m: kilómetros con 1 decimal (ej. "1.0 km", "35.3 km").
+String formatDistanceMeters(double meters) {
+  if (!meters.isFinite || meters < 0) return '0 m';
+  final rounded = meters.round();
+  if (rounded < 1000) return '$rounded m';
+  return '${(meters / 1000).toStringAsFixed(1)} km';
+}
+
 List<({RecyclingPoint point, double meters})> nearestPoints(
   List<RecyclingPoint> points,
   double latitude,

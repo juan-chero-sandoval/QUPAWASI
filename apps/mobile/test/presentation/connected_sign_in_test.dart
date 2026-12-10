@@ -52,6 +52,12 @@ void main() {
       );
       expect(find.text('Bienvenido a Q´UPA WASI'), findsOneWidget);
       expect(find.text('Usa tu cuenta @alumnos.unp.edu.pe.'), findsOneWidget);
+      expect(
+        find.text(
+          'Se requiere conexión a Internet para iniciar sesión. Una vez dentro, podrás registrar tus reciclajes sin conexión.',
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('simulad'), findsNothing);
       expect(find.byType(TextFormField), findsNothing);
       expect(find.text('Ingresar'), findsNothing);

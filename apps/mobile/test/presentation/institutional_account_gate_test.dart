@@ -51,7 +51,7 @@ void main() {
       expect(find.text('Cuenta no institucional'), findsOneWidget);
       expect(
         find.textContaining(
-          'Q´UPA WASI UNP es solo para cuentas @alumnos.unp.edu.pe.',
+          'La cuenta qa@example.com no es institucional. Cambia a tu correo @alumnos.unp.edu.pe.',
         ),
         findsOneWidget,
       );

@@ -7,6 +7,17 @@ una captura, la edición de nota, el stock, el saldo, el reintento de un canje
 y su devolución. La prueba alojada añade concurrencia entre sesiones y el
 recorrido con cuenta y tacho reales. [Resultados C05](entregas/C05.md)
 
+### Procedimiento QA reproducible para QR caducado (Prueba I2-17 / OBS-10)
+
+Para desbloquear y validar la prueba `I2-17` sin depender de ajustes manuales
+improvisados, ejecutar en un entorno de pruebas autorizado el script
+[qa_expired_capture.sql](../supabase/tests/qa_expired_capture.sql) (sustituyendo
+`'test-point'` por un tacho activo si corresponde). Genera la captura expirada
+`20000000-0000-4000-8000-000000000017` (`created_at = now() - interval '10 minutes'`).
+Al escanear su QR desde la app conectada, debe mostrarse el error específico
+`Este código QR ha caducado. Solicita un nuevo código en el tacho.` sin acreditar
+EcoPuntos ni abrir el diálogo de guardado offline.
+
 ## Recorridos C01 vigentes
 
 Consultar [entrega C01](entregas/C01.md) y [QR/catálogo](QR_Y_UBICACIONES.md).

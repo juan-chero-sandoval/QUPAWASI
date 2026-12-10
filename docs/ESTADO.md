@@ -1,5 +1,21 @@
 # Estado y siguiente turno
 
+## Observaciones Integrante 1 (`OBS-01`–`OBS-10`) · rama `codex/obs-i1-acceso-mapa-qr`
+
+Trabajo en curso sobre `main` (`ac978e3`) siguiendo [el flujo del Integrante 1](../prps/OBS-INTEGRANTE-1.md), sin modificar las áreas asignadas al [Integrante 2](../prps/OBS-INTEGRANTE-2.md) (`_rewards`, `_redeem`, `pendingReward`):
+
+- **Acceso y perfil (`OBS-01`–`OBS-03`):** confirmación modal `AppModalSheet` antes de cerrar sesión (con advertencia si está offline o con envíos en cola), aviso de Internet requerido para iniciar sesión y uso posterior offline en `ConnectedSignIn`, y simplificación del error de cuenta no institucional (`InstitutionalAccountPolicy`, `InstitutionalAccountGate`).
+- **Lenguaje offline (`OBS-04`):** reemplazados los textos técnicos (`SQLite`, `Modo local activo`, `Supabase`) en el banner offline global, pantalla sin caché, modales/toasts offline y `_OutboxBanner` por mensajes orientados al estudiante.
+- **Mapa (`OBS-05`, `OBS-06`):** `formatDistanceMeters` convierte automáticamente metros a kilómetros desde 1000 m (conectado y local) con validación geodésica Haversine; agregado `OfflineMapNotice` superpuesto dentro del área del mapa sin conexión.
+- **QR, materiales y backend (`OBS-07`–`OBS-10`):** nueva migración aditiva `supabase/migrations/20261210000100_mobile_qr_hardening.sql` (añadida a `scripts/preparar_sql_mobile.ps1`) con `_normalize_mobile_items` (`aluminum` → `can`), `already_claimed` en `preview_mobile_capture`, mensajes diferenciados de QR caducado/usado/inválido y reporte de segundos restantes ante cooldown; en Flutter se agregaron etiquetas en español (`material_format.dart`), aviso específico de QR ya registrado (`ERR-002`), separación de `actionError` con contador regresivo de cooldown (`ERR-003`), corrección de `preview` para no encolar `PostgrestException` como offline y script reproducible `supabase/tests/qa_expired_capture.sql` (`I2-17`).
+
+Validación ejecutada localmente:
+- `dart format --output=none --set-exit-if-changed lib test`: **aprobado** (169 archivos, 0 cambios).
+- `dart analyze lib test`: **aprobado** (`No issues found!`).
+- `flutter test --no-pub`: **254 pruebas en verde** (corrida completa 252/254 + corrección de 2 aserciones de test y re-ejecución 28/28 aprobada en los 6 archivos del alcance, incluyendo 8 nuevas pruebas en `connected_obs_i1_test.dart` y 1 nueva en `map_location_test.dart`).
+- `python3 scripts/validar_contexto.py` y `git diff --check`: **aprobados**.
+- **Pendientes / bloqueos reales:** `psql`/`pg_ctl` no está instalado en este host Linux (los contratos actualizados en `supabase/tests/mobile_contract_test.sql` quedan listos para ejecutarse con `scripts/validar_servidor_local.ps1` en un entorno con PostgreSQL 18), la migración alojada en Supabase sigue pendiente de sesión administrativa autorizada y la verificación manual en dispositivo Android físico sigue pendiente. Siguiente turno en paralelo/relevo: **Integrante 2 (`OBS-11`–`OBS-21`)**.
+
 ## C06 · recuperación, rediseño modal/QR y cierre funcional
 
 Actualización sobre `main` (`f8fc673`, donde ya estaban fusionados C04 y C06):
