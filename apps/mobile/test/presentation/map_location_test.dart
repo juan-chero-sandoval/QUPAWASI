@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qupa_wasi/domain/entities/geo_position.dart';
 import 'package:qupa_wasi/domain/errors/local_data_exception.dart';
+import 'package:qupa_wasi/domain/policies/nearest_point.dart';
 import 'package:qupa_wasi/presentation/map/map_view_model.dart';
 
 import '../helpers/local_fixture.dart';
@@ -112,5 +113,25 @@ void main() {
     await f.services.catalog!.importJson(catalog);
     await f.services.catalog!.importJson(catalog);
     expect(await f.services.overview.listPoints(), hasLength(6));
+  });
+
+  test('formatDistanceMeters convierte automaticamente a km desde 1000 m y Haversine es preciso', () {
+    expect(formatDistanceMeters(-5), '0 m');
+    expect(formatDistanceMeters(0), '0 m');
+    expect(formatDistanceMeters(42.4), '42 m');
+    expect(formatDistanceMeters(999.4), '999 m');
+    expect(formatDistanceMeters(999.6), '1.0 km');
+    expect(formatDistanceMeters(1000), '1.0 km');
+    expect(formatDistanceMeters(1250), '1.3 km');
+    expect(formatDistanceMeters(35258), '35.3 km');
+
+    // Validacion geodesica: mismo punto = 0 m, 1 grado de latitud ~ 111.195 km,
+    // y campus UNP (-5.1782, -80.6556) a Plaza de Armas de Piura (-5.1945, -80.6328) ~ 3.1 km.
+    expect(distanceMeters(-5.1782, -80.6556, -5.1782, -80.6556), 0);
+    expect(distanceMeters(0, 0, 1, 0), closeTo(111194.9, 50));
+    expect(
+      distanceMeters(-5.1782, -80.6556, -5.1945, -80.6328),
+      closeTo(3110, 50),
+    );
   });
 }

@@ -21,6 +21,7 @@ import '../../data/remote/supabase_account_repository.dart';
 import '../../domain/entities/app_preferences.dart';
 import '../../domain/entities/recycling_statistics.dart';
 import '../../domain/entities/remote_catalog.dart';
+import '../../domain/policies/nearest_point.dart';
 import '../common/connection_view_model.dart';
 import '../common/user_avatar.dart';
 import '../home/widgets/points_summary_card.dart';
@@ -29,16 +30,20 @@ import '../settings/app_settings_view_model.dart';
 import '../shell/app_shell.dart';
 import 'connected_account_view_model.dart';
 import 'connected_catalog_view.dart';
+import 'widgets/material_format.dart';
+import 'widgets/offline_map_notice.dart';
 
 class ConnectedPages extends StatefulWidget {
   const ConnectedPages({
     super.key,
     required this.settings,
     required this.onSignOut,
+    this.scanQr,
   });
 
   final AppSettingsViewModel settings;
   final Future<void> Function() onSignOut;
+  final Future<String?> Function()? scanQr;
 
   @override
   State<ConnectedPages> createState() => _ConnectedPagesState();
@@ -104,7 +109,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
       if (!silentIfEmpty && mounted) {
         AppToast.info(
           context,
-          'Sin conexión. Tus registros se enviarán al recuperar internet.',
+          'Estás sin conexión. Tus reciclajes se sincronizarán cuando recuperes Internet.',
         );
       }
       return;
@@ -150,11 +155,23 @@ class _ConnectedPagesState extends State<ConnectedPages>
 
   Future<void> _scan({String? pointId, String? pointName}) async {
     if (_scanning || _account.working || _signingOut) return;
+    if (_account.isOnCooldown) {
+      AppToast.info(
+        context,
+        'Espera ${_account.cooldownRemainingSeconds} s antes de registrar otro reciclaje.',
+      );
+      return;
+    }
+    _account.clearActionError();
     setState(() => _scanning = true);
     try {
-      final raw = await Navigator.of(context).push<String>(
-        MaterialPageRoute(builder: (_) => const QrCameraView(simulated: false)),
-      );
+      final raw = widget.scanQr != null
+          ? await widget.scanQr!()
+          : await Navigator.of(context).push<String>(
+              MaterialPageRoute(
+                builder: (_) => const QrCameraView(simulated: false),
+              ),
+            );
       if (!mounted || raw == null) return;
 
       if (_isOffline) {
@@ -166,13 +183,17 @@ class _ConnectedPagesState extends State<ConnectedPages>
         return;
       }
 
+      final captureId = ConnectedAccountViewModel.parseCaptureId(
+        raw,
+        expectedPoint: pointId,
+      );
       AccountRow capture;
       try {
         capture = await _account.preview(raw, expectedPoint: pointId);
       } catch (error) {
         if (!mounted) return;
-        // Si cayó la red justo al consultar el recibo, guardar en cola SQLite.
-        if (error is! AccountFailure) {
+        // Solo guardar en cola offline si hubo un fallo transitorio de red al consultar.
+        if (ConnectedAccountViewModel.isTransientError(error)) {
           await _confirmAndQueueOffline(
             raw,
             pointId: pointId,
@@ -183,6 +204,14 @@ class _ConnectedPagesState extends State<ConnectedPages>
         rethrow;
       }
       if (!mounted) return;
+      if (capture['already_claimed'] == true ||
+          _account.isCaptureAlreadyRegistered(captureId)) {
+        AppToast.info(
+          context,
+          'Este código QR ya fue registrado. No se agregarán EcoPuntos adicionales.',
+        );
+        return;
+      }
       final confirmed = await _confirmCapture(capture);
       if (!mounted || !confirmed) return;
       final outcome = await _account.claimOrQueue(capture);
@@ -193,11 +222,14 @@ class _ConnectedPagesState extends State<ConnectedPages>
         case SyncWriteOutcome.queued:
           AppToast.info(
             context,
-            'Guardado localmente. Se enviará al recuperar internet.',
+            'Reciclaje guardado. Se sincronizará cuando recuperes Internet.',
           );
         case SyncWriteOutcome.failed:
           if (_account.locationRequirement != null) {
             await _handleLocationRequirement(_account.locationRequirement!);
+          }
+          if (mounted && _account.actionError != null) {
+            AppToast.error(context, _account.actionError!);
           }
       }
     } catch (error) {
@@ -231,10 +263,24 @@ class _ConnectedPagesState extends State<ConnectedPages>
       raw,
       expectedPoint: pointId,
     );
+    if (_account.isCaptureAlreadyRegistered(captureId)) {
+      AppToast.info(
+        context,
+        'Este código QR ya fue registrado. No se agregarán EcoPuntos adicionales.',
+      );
+      return;
+    }
+    if (_account.isCaptureAlreadyQueued(captureId)) {
+      AppToast.info(
+        context,
+        'Este código QR ya está guardado y se sincronizará cuando recuperes Internet.',
+      );
+      return;
+    }
     final confirmed = await _confirm(
-      'Guardar depósito sin conexión',
-      'Recibo $captureId.\nSe guardará en SQLite y se enviará automáticamente a Supabase en cuanto recuperes internet.',
-      'Guardar en cola',
+      'Guardar reciclaje sin conexión',
+      'Este reciclaje se guardará en tu dispositivo y se sincronizará automáticamente cuando recuperes Internet.',
+      'Guardar',
       icon: Icons.qr_code_scanner_rounded,
     );
     if (!mounted || !confirmed) return;
@@ -246,7 +292,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
         mounted) {
       AppToast.info(
         context,
-        'Depósito guardado localmente. Se enviará al conectar.',
+        'Reciclaje guardado. Se sincronizará cuando recuperes Internet.',
       );
     }
   }
@@ -470,9 +516,29 @@ class _ConnectedPagesState extends State<ConnectedPages>
     } else if (outcome == SyncWriteOutcome.queued) {
       AppToast.info(
         context,
-        'Nota guardada localmente. Se enviará al conectar.',
+        'Nota guardada. Se sincronizará cuando recuperes Internet.',
       );
     }
+  }
+
+  Future<void> _confirmAndSignOut() async {
+    if (_signingOut || _account.working) return;
+    final description = _account.outbox.isNotEmpty
+        ? 'Tienes ${_account.outbox.length} envío(s) pendiente(s) por sincronizar. '
+              'Se conservarán en este dispositivo, pero necesitarás Internet para volver a ingresar y enviarlos.'
+        : _isOffline
+        ? 'Estás sin conexión a Internet. Si cierras sesión ahora, no podrás volver a ingresar hasta recuperar conexión.'
+        : 'Saldrás de tu cuenta institucional en este dispositivo. '
+              'Necesitarás conexión a Internet para volver a iniciar sesión.';
+    final confirmed = await _confirm(
+      '¿Cerrar sesión?',
+      description,
+      'Cerrar sesión',
+      icon: Icons.logout,
+      destructive: true,
+    );
+    if (!mounted || !confirmed) return;
+    await _signOut();
   }
 
   Future<void> _signOut() async {
@@ -528,7 +594,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Sin conexión · Modo local activo',
+                          'Estás sin conexión',
                           style: TextStyle(
                             color: palette.onNotice,
                             fontWeight: FontWeight.w700,
@@ -537,7 +603,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Puedes escanear QR y guardar en SQLite; se enviará automáticamente al volver internet.',
+                          'Puedes seguir registrando tus reciclajes. Los datos se sincronizarán automáticamente cuando recuperes Internet.',
                           style: TextStyle(
                             color: palette.onNotice.withValues(alpha: 0.85),
                             fontSize: 13,
@@ -594,8 +660,8 @@ class _ConnectedPagesState extends State<ConnectedPages>
       else if (offline && !account.loading)
         StateMessage(
           icon: Icons.qr_code_scanner_rounded,
-          title: 'Sin datos en caché aún',
-          message: 'Puedes escanear recibos QR ahora mismo: se guardarán en SQLite y se sincronizarán al conectar.',
+          title: 'Sin conexión por ahora',
+          message: 'Puedes escanear los códigos QR ahora mismo. Se guardarán en tu dispositivo y se sincronizarán cuando recuperes Internet.',
           actionLabel: 'Escanear QR del tacho',
           onAction: canScan ? _scan : null,
         ),
@@ -613,7 +679,9 @@ class _ConnectedPagesState extends State<ConnectedPages>
             if (_tab == 4 || account.profile == null)
               IconButton(
                 tooltip: 'Cerrar sesión',
-                onPressed: account.working || _signingOut ? null : _signOut,
+                onPressed: account.working || _signingOut
+                    ? null
+                    : _confirmAndSignOut,
                 icon: const WebIcon(Icons.logout),
               ),
             IconButton(
@@ -624,11 +692,15 @@ class _ConnectedPagesState extends State<ConnectedPages>
           ],
           bottomAction: _tab == 1
               ? FilledButton.icon(
-                  onPressed: canScan ? _scan : null,
-                  icon: const WebIcon(Icons.qr_code_scanner),
+                  onPressed: canScan && !account.isOnCooldown ? _scan : null,
+                  icon: WebIcon(
+                    account.isOnCooldown
+                        ? Icons.timer_outlined
+                        : Icons.qr_code_scanner,
+                  ),
                   label: Text(
-                    offline
-                        ? 'Escanear QR (guardar local)'
+                    account.isOnCooldown
+                        ? 'Disponible en ${account.cooldownRemainingSeconds} s'
                         : 'Escanear QR del tacho',
                   ),
                 )
@@ -779,6 +851,39 @@ class _ConnectedPagesState extends State<ConnectedPages>
     final palette = AppPalette.of(context);
     final records = account.activity.where((row) => row['type'] == 'recycle');
     return [
+      if (account.isOnCooldown)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: palette.notice,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: palette.brand.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const IconBadge(icon: Icons.timer_outlined, size: 38),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      'Espera ${account.cooldownRemainingSeconds} s para registrar otro reciclaje.',
+                      style: TextStyle(
+                        color: palette.onNotice,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       const SectionHeader(title: 'Mis depósitos'),
       if (records.isEmpty &&
           !account.loading &&
@@ -863,47 +968,53 @@ class _ConnectedPagesState extends State<ConnectedPages>
       if (center != null) ...[
         Container(
           decoration: BoxDecoration(
+            color: palette.surface,
             borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
             border: Border.all(color: palette.border),
           ),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             height: 250,
-            child: FlutterMap(
-              key: ValueKey(center['id']),
-              options: MapOptions(
-                initialCenter: coords(center),
-                initialZoom: 16,
-              ),
+            child: Stack(
               children: [
-                if (!offline)
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'pe.edu.unp.qupawasi',
+                FlutterMap(
+                  key: ValueKey(center['id']),
+                  options: MapOptions(
+                    initialCenter: coords(center),
+                    initialZoom: 16,
                   ),
-                MarkerLayer(
-                  markers: [
-                    for (final point in mapped)
-                      Marker(
-                        point: coords(point),
-                        child: Tooltip(
-                          message: point['name'] as String,
-                          child: WebIcon(
-                            Icons.location_on,
-                            size: 32,
-                            color: AppPalette.light.brandStrong,
+                  children: [
+                    if (!offline)
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'pe.edu.unp.qupawasi',
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        for (final point in mapped)
+                          Marker(
+                            point: coords(point),
+                            child: Tooltip(
+                              message: point['name'] as String,
+                              child: WebIcon(
+                                Icons.location_on,
+                                size: 32,
+                                color: AppPalette.light.brandStrong,
+                              ),
+                            ),
                           ),
-                        ),
+                      ],
+                    ),
+                    if (!offline)
+                      const RichAttributionWidget(
+                        attributions: [
+                          TextSourceAttribution('OpenStreetMap contributors'),
+                        ],
                       ),
                   ],
                 ),
-                if (!offline)
-                  const RichAttributionWidget(
-                    attributions: [
-                      TextSourceAttribution('OpenStreetMap contributors'),
-                    ],
-                  ),
+                if (offline) const OfflineMapNotice(),
               ],
             ),
           ),
@@ -930,7 +1041,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
-                  '${nearest.point.name} · ${nearest.meters.round()} m',
+                  '${nearest.point.name} · ${formatDistanceMeters(nearest.meters)}',
                   style: TextStyle(
                     color: palette.onNotice,
                     fontWeight: FontWeight.w700,
@@ -1445,8 +1556,8 @@ class _OutboxBanner extends StatelessWidget {
                     ),
                     Text(
                       offline
-                          ? 'Guardado en SQLite. Se enviará al conectar.'
-                          : 'Listo para sincronizar con Supabase.',
+                          ? 'Guardado en tu dispositivo. Se sincronizará cuando recuperes Internet.'
+                          : 'Listo para sincronizar con tu cuenta.',
                       style: TextStyle(color: palette.textMuted, fontSize: 13),
                     ),
                   ],
@@ -1549,12 +1660,7 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-String _items(Object? value) => value is List
-    ? value
-          .whereType<Map<String, dynamic>>()
-          .map((row) => '${row['qty']} × ${row['material']}')
-          .join(', ')
-    : '';
+String _items(Object? value) => formatRecycledItems(value);
 
 String _activityTitle(AccountRow row) =>
     (row['point_name'] ??

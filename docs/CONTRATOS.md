@@ -2,6 +2,29 @@
 
 ## Recuperación C06
 
+Endurecimiento Integrante 1 (`OBS-01`–`OBS-10`, migración aditiva
+`supabase/migrations/20261210000100_mobile_qr_hardening.sql`):
+
+- **Acceso y sesión:** cierre de sesión desde Perfil requiere confirmación modal
+  (`AppModalSheet`) con advertencia si hay envíos pendientes o falta conexión;
+  `ConnectedSignIn` informa que el inicio de sesión requiere Internet y el uso
+  posterior opera sin conexión; el error de cuenta no institucional es conciso.
+- **Lenguaje offline:** las vistas conectadas usan lenguaje orientado al
+  estudiante («Estás sin conexión…») sin jerga de infraestructura (`SQLite`,
+  `Modo local activo`, `Supabase`).
+- **Mapa:** distancias < 1000 m se muestran en metros y ≥ 1000 m en kilómetros
+  (`formatDistanceMeters`); sin conexión el mapa muestra un aviso superpuesto
+  dentro del área geográfica (`OfflineMapNotice`).
+- **QR y backend (`ERR-001`–`ERR-003`, `I2-17`):** `_normalize_mobile_items`
+  normaliza alias históricos (`aluminum`, `aluminio`, `lata`) al identificador
+  canónico `can` y la UI muestra etiquetas legibles en español; `preview_mobile_capture`
+  retorna `already_claimed` para informar que un QR ya fue registrado sin mostrar
+  falso éxito y conservando idempotencia en `claim_device_capture`; errores
+  `PostgrestException` de `preview` no se encolan como fallos de red; los QR
+  caducados se diferencian explícitamente (`qa_expired_capture.sql` para QA);
+  y ante cooldown del servidor la app separa errores de acción del banner de carga,
+  conserva los envíos en cola sin marcarlos fallidos y muestra cuenta regresiva.
+
 El arranque muestra progreso y permite reintentar una apertura fallida sin
 borrar datos. La confirmación SQLite comprueba el tacho activo dentro de la
 transacción; los reintentos de recibos ya guardados conservan su resultado.

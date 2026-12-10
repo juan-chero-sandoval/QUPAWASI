@@ -66,7 +66,7 @@ class _InstitutionalAccountGateState extends State<InstitutionalAccountGate> {
                 child: IconBadge(icon: Icons.warning_amber_rounded, size: 56),
               ),
               Text(
-                'Q´UPA WASI UNP es solo para cuentas @${InstitutionalAccountPolicy.domain}. Iniciaste sesión con ${widget.email ?? 'una cuenta sin correo'}.',
+                'La cuenta ${widget.email ?? 'seleccionada'} no es institucional. Cambia a tu correo @${InstitutionalAccountPolicy.domain}.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge,
               ),

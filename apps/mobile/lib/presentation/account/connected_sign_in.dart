@@ -15,10 +15,12 @@ class ConnectedSignIn extends StatefulWidget {
     super.key,
     required this.googleSignIn,
     this.authError,
+    this.isOffline = false,
   });
 
   final Future<bool> Function() googleSignIn;
   final String? authError;
+  final bool isOffline;
 
   @override
   State<ConnectedSignIn> createState() => _ConnectedSignInState();
@@ -113,6 +115,42 @@ class _ConnectedSignInState extends State<ConnectedSignIn> {
                 'Escanea los tachos del campus, acumula EcoPuntos y canjea recompensas.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: palette.textMuted, fontSize: 14),
+              ),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                decoration: BoxDecoration(
+                  color: palette.notice,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: palette.brand.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: WebIcon(
+                        widget.isOffline
+                            ? Icons.wifi_off_rounded
+                            : Icons.info_outline,
+                        size: 18,
+                        color: palette.brand,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Se requiere conexión a Internet para iniciar sesión. Una vez dentro, podrás registrar tus reciclajes sin conexión.',
+                        style: TextStyle(
+                          color: palette.onNotice,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (_googleOpened)
                 Semantics(
