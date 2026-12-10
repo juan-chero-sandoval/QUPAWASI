@@ -14,6 +14,7 @@ import '../../core/widgets/app_modal_sheet.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/category_filter_bar.dart';
 import '../../core/widgets/state_message.dart';
 import '../../data/local/connected_offline_store.dart';
 import '../../data/location/device_location.dart';
@@ -29,6 +30,11 @@ import '../settings/app_settings_view_model.dart';
 import '../shell/app_shell.dart';
 import 'connected_account_view_model.dart';
 import 'connected_catalog_view.dart';
+import 'widgets/redemption_code_sheet.dart';
+import 'widgets/redemption_confirm_sheet.dart';
+import 'widgets/redemption_history_card.dart';
+import 'widgets/reward_card.dart';
+import 'widgets/reward_category_icon.dart';
 
 class ConnectedPages extends StatefulWidget {
   const ConnectedPages({
@@ -49,6 +55,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
   int _tab = 0;
   bool _scanning = false;
   bool _signingOut = false;
+  bool _redeeming = false;
   bool _retryLocateOnResume = false;
   String? _rewardCategory;
   InternetState _lastInternetState = InternetState.unknown;
@@ -110,6 +117,7 @@ class _ConnectedPagesState extends State<ConnectedPages>
       return;
     }
     final hadPending = _account.pendingSyncCount > 0;
+    final hadPendingReward = _account.pendingReward != null;
     if (hadPending) {
       final report = await _account.syncPending();
       if (!mounted) return;
@@ -125,7 +133,18 @@ class _ConnectedPagesState extends State<ConnectedPages>
           'Algunos envíos pendientes requieren revisión.',
         );
       }
-    } else if (!silentIfEmpty || _account.profile == null) {
+    }
+    if (hadPendingReward) {
+      final confirmed = await _account.syncPendingReward(
+        withReconnectRetry: true,
+      );
+      if (!mounted) return;
+      if (confirmed != null) {
+        final rewardTitle =
+            confirmed['reward_title'] as String? ?? 'Recompensa';
+        AppToast.success(context, 'Canje confirmado: $rewardTitle');
+      }
+    } else if (!hadPending && (!silentIfEmpty || _account.profile == null)) {
       await _account.refresh();
     }
   }
@@ -362,66 +381,38 @@ class _ConnectedPagesState extends State<ConnectedPages>
       false;
 
   Future<void> _redeem(String rewardId, {AccountRow? reward}) async {
-    if (reward != null &&
-        !await _confirm(
-          'Canjear recompensa',
-          '${reward['title']} · ${reward['cost']} EcoPuntos',
-          'Canjear',
-          icon: Icons.card_giftcard_outlined,
-        )) {
+    if (_redeeming ||
+        _account.working ||
+        _account.syncingReward ||
+        _signingOut) {
       return;
     }
-    if (!mounted) return;
-    final result = await _account.redeem(rewardId);
-    if (result == null || !mounted) return;
-    await showAppModalSheet<void>(
-      context: context,
-      builder: (sheetContext) {
-        final palette = AppPalette.of(sheetContext);
-        return AppModalSheet(
-          title: 'Canje registrado',
-          subtitle: 'Presenta este código para recibir tu recompensa',
-          icon: Icons.check_circle_outline,
-          footer: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () => Navigator.pop(sheetContext),
-              child: const Text('Cerrar'),
-            ),
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: palette.notice,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: palette.brand.withValues(alpha: 0.35)),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  'Código de canje',
-                  style: TextStyle(
-                    color: palette.onNotice,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SelectableText(
-                  '${result['code']}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(sheetContext).textTheme.headlineSmall
-                      ?.copyWith(
-                        color: palette.brandStrong,
-                        letterSpacing: 1.5,
-                      ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    setState(() => _redeeming = true);
+    try {
+      final available = _account.profile?['points'] as int? ?? 0;
+      if (reward != null &&
+          !await showRedemptionConfirmSheet(
+            context: context,
+            reward: reward,
+            availablePoints: available,
+            connection: _connection,
+          )) {
+        return;
+      }
+      if (!mounted) return;
+      final result = await _account.redeem(rewardId);
+      if (result == null || !mounted) return;
+      final resolvedReward =
+          reward ??
+          _account.rewards.where((row) => row['id'] == rewardId).firstOrNull;
+      await showRedemptionSuccessSheet(
+        context: context,
+        redemption: result,
+        reward: resolvedReward,
+      );
+    } finally {
+      if (mounted) setState(() => _redeeming = false);
+    }
   }
 
   Future<void> _edit(String id) async {
@@ -1039,56 +1030,79 @@ class _ConnectedPagesState extends State<ConnectedPages>
       ),
       if (account.pendingReward case final pending?) ...[
         const SizedBox(height: AppSpacing.md),
-        AppCard(
-          child: Row(
-            children: [
-              const IconBadge(icon: Icons.replay_rounded, size: 40),
-              const SizedBox(width: AppSpacing.md),
-              const Expanded(
-                child: Text(
-                  'Hay un canje pendiente de confirmar',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+        Builder(
+          builder: (context) {
+            final pendingTitle =
+                account.rewards
+                    .where((r) => r['id'] == pending.rewardId)
+                    .map((r) => r['title'] as String?)
+                    .firstOrNull ??
+                'Recompensa';
+            final subtitle = account.syncingReward
+                ? 'Confirmando automáticamente…'
+                : _isOffline
+                ? 'Se confirmará automáticamente al recuperar Internet.'
+                : 'Pulsa Reintentar si no se confirmó aún.';
+            return AppCard(
+              child: Row(
+                children: [
+                  account.syncingReward
+                      ? const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                        )
+                      : const IconBadge(icon: Icons.replay_rounded, size: 40),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Canje pendiente: $pendingTitle',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            color: palette.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: canAct && !account.syncingReward && !_redeeming
+                        ? () => _redeem(pending.rewardId)
+                        : null,
+                    child: const Text('Reintentar'),
+                  ),
+                ],
               ),
-              TextButton(
-                onPressed: canAct ? () => _redeem(pending.rewardId) : null,
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ],
       const SectionHeader(title: 'Recompensas'),
       if (account.rewards.isNotEmpty) ...[
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: ChoiceChip(
-                  label: const Text('Todas'),
-                  selected: _rewardCategory == null,
-                  onSelected: (_) => setState(() => _rewardCategory = null),
-                ),
-              ),
-              for (final category in {
-                for (final reward in account.rewards)
-                  reward['category_id'] as String:
-                      (reward['categories'] as Map?)?['name'] as String? ??
-                      'Otros',
-              }.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: ChoiceChip(
-                    label: Text(category.value),
-                    selected: _rewardCategory == category.key,
-                    onSelected: (_) =>
-                        setState(() => _rewardCategory = category.key),
-                  ),
-                ),
-            ],
-          ),
+        CategoryFilterBar(
+          items: [
+            const CategoryFilterItem(id: null, label: 'Todas'),
+            for (final category in {
+              for (final reward in account.rewards)
+                reward['category_id'] as String:
+                    (reward['categories'] as Map?)?['name'] as String? ??
+                    'Otros',
+            }.entries)
+              CategoryFilterItem(id: category.key, label: category.value),
+          ],
+          selectedId: _rewardCategory,
+          onSelected: (id) => setState(() => _rewardCategory = id),
         ),
         const SizedBox(height: AppSpacing.md),
       ],
@@ -1100,88 +1114,20 @@ class _ConnectedPagesState extends State<ConnectedPages>
       for (final reward in account.rewards.where(
         (row) =>
             _rewardCategory == null || row['category_id'] == _rewardCategory,
-      )) ...[
-        Builder(
-          builder: (context) {
-            final cost = reward['cost'] as int;
-            final soldOut = reward['stock'] == 0;
-            final affordable = available >= cost && !soldOut;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        const IconBadge(
-                          icon: Icons.card_giftcard_outlined,
-                          size: 44,
-                        ),
-                        StatusPill(
-                          label: soldOut
-                              ? 'Agotado'
-                              : affordable
-                              ? 'Disponible'
-                              : 'Bloqueado',
-                          icon: soldOut
-                              ? Icons.block_rounded
-                              : affordable
-                              ? Icons.check_rounded
-                              : Icons.lock_outline,
-                          highlighted: affordable,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      reward['title'] as String,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    if (reward['detail'] case final String description
-                        when description.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          color: palette.textMuted,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      '$cost EcoPuntos',
-                      style: TextStyle(
-                        fontFamily: 'Outfit',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 20,
-                        color: palette.brand,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    FilledButton(
-                      onPressed:
-                          canAct &&
-                              account.pendingReward == null &&
-                              !soldOut &&
-                              available >= cost
-                          ? () =>
-                                _redeem(reward['id'] as String, reward: reward)
-                          : null,
-                      child: Text(soldOut ? 'Agotado' : 'Canjear'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+      ))
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: RewardCard(
+            reward: reward,
+            availablePoints: available,
+            canRedeem:
+                canAct &&
+                !_redeeming &&
+                !account.syncingReward &&
+                account.pendingReward == null,
+            onRedeem: () => _redeem(reward['id'] as String, reward: reward),
+          ),
         ),
-      ],
       const SectionHeader(title: 'Mis canjes'),
       if (account.redemptions.isEmpty)
         const StateMessage(
@@ -1191,70 +1137,45 @@ class _ConnectedPagesState extends State<ConnectedPages>
       for (final row in account.redemptions)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        row['reward_title'] as String,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    StatusPill(
-                      label: row['canceled_at'] != null
-                          ? 'Cancelado'
-                          : row['fulfilled'] == true
-                          ? 'Entregado'
-                          : 'Activo',
-                      icon: row['canceled_at'] != null
-                          ? Icons.block_rounded
-                          : Icons.check_rounded,
-                      highlighted:
-                          row['canceled_at'] == null &&
-                          row['fulfilled'] != true,
-                    ),
-                  ],
-                ),
-                if (row['canceled_at'] == null && row['fulfilled'] != true) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  SelectableText(
-                    'Código ${row['code']}',
-                    style: TextStyle(
-                      color: palette.brand,
-                      fontWeight: FontWeight.w700,
-                    ),
+          child: RedemptionHistoryCard(
+            redemption: row,
+            canActOnline: canAct && !_redeeming && !account.syncingReward,
+            onViewCode: () {
+              final title = row['reward_title'] as String? ?? 'Recompensa';
+              final matchedReward = account.rewards
+                  .where((r) => r['title'] == title)
+                  .firstOrNull;
+              unawaited(
+                showRedemptionCodeSheet(
+                  context: context,
+                  rewardTitle: title,
+                  code: '${row['code'] ?? ''}',
+                  cost: row['cost'] as int?,
+                  createdAt: row['created_at'],
+                  instructions: rewardClaimInstructions(
+                    matchedReward ?? {'reward_title': title},
                   ),
-                  if (row['stock_reserved'] != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    OutlinedButton(
-                      onPressed: canAct
-                          ? () async {
-                              if (await _confirm(
-                                    'Cancelar canje',
-                                    'Los EcoPuntos se devolverán a tu saldo.',
-                                    'Cancelar canje',
-                                    destructive: true,
-                                  ) &&
-                                  mounted) {
-                                if (await _account.cancel(
-                                      row['id'] as String,
-                                    ) &&
-                                    mounted) {
-                                  AppToast.success(context, 'Canje cancelado');
-                                }
-                              }
-                            }
-                          : null,
-                      child: const Text('Cancelar canje'),
-                    ),
-                  ],
-                ],
-              ],
-            ),
+                ),
+              );
+            },
+            onCancel: () async {
+              if (await showRedemptionCancelSheet(
+                    context: context,
+                    redemption: row,
+                    connection: _connection,
+                  ) &&
+                  mounted) {
+                if (await _account.cancel(row['id'] as String) && mounted) {
+                  final cost = row['cost'] as int?;
+                  AppToast.success(
+                    context,
+                    cost != null
+                        ? 'Canje cancelado. Se devolvieron $cost EcoPuntos.'
+                        : 'Canje cancelado',
+                  );
+                }
+              }
+            },
           ),
         ),
       if (account.moreRedemptions && canAct) ...[

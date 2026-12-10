@@ -31,11 +31,16 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     this._repository, {
     this.offlineStore,
     Future<GeoPosition> Function()? locate,
+    this.reconnectRetryDelays = const [
+      Duration(milliseconds: 1500),
+      Duration(seconds: 3),
+    ],
   }) : _locate = locate ?? locateDevice;
 
   final SupabaseAccountRepository _repository;
   final ConnectedSyncStore? offlineStore;
   final Future<GeoPosition> Function() _locate;
+  final List<Duration> reconnectRetryDelays;
 
   AccountRow? profile;
   List<AccountRow> activity = [];
@@ -48,6 +53,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   bool loading = false;
   bool working = false;
   bool syncing = false;
+  bool syncingReward = false;
   bool moreActivity = false;
   bool moreRedemptions = false;
   bool _hydrated = false;
@@ -86,8 +92,17 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   ({RecyclingPoint point, double meters})? nearest;
 
   Future<void> hydrateOffline() async {
+    if (_disposed) return;
+    try {
+      pendingReward ??= await _repository.loadPending();
+    } catch (_) {
+      // No bloquear la hidratación si preferencias no responde aún.
+    }
     final store = offlineStore;
-    if (store == null || _disposed) return;
+    if (store == null || _disposed) {
+      _notify();
+      return;
+    }
     try {
       if (!_hydrated) {
         final snapshot = await store.loadSnapshot(_repository.userId);
@@ -463,6 +478,7 @@ class ConnectedAccountViewModel extends ChangeNotifier {
   }
 
   Future<AccountRow?> redeem(String rewardId) async {
+    if (syncingReward) return null;
     AccountRow? result;
     final saved = await _run(() async {
       final pending = await _repository.prepareReward(rewardId);
@@ -474,6 +490,57 @@ class ConnectedAccountViewModel extends ChangeNotifier {
     });
     if (saved) await refresh();
     return result;
+  }
+
+  /// Reintenta automáticamente un canje pendiente al recuperar conexión usando
+  /// el mismo `operationId` idempotente, con backoff corto ante DNS/TLS recién
+  /// reconectados (OBS-21 / I3-19).
+  Future<AccountRow?> syncPendingReward({
+    bool withReconnectRetry = false,
+    bool refreshAfter = true,
+  }) async {
+    if (syncingReward || working || _disposed) return null;
+    try {
+      pendingReward ??= await _repository.loadPending();
+    } catch (_) {
+      return null;
+    }
+    final pending = pendingReward;
+    if (pending == null || _disposed) return null;
+
+    syncingReward = true;
+    error = null;
+    _notify();
+    AccountRow? confirmed;
+    try {
+      final delays = withReconnectRetry
+          ? reconnectRetryDelays
+          : const <Duration>[];
+      for (var attempt = 0; attempt <= delays.length; attempt++) {
+        if (_disposed) return null;
+        try {
+          confirmed = await _repository.redeem(pending);
+          break;
+        } catch (failure) {
+          final isLast = attempt >= delays.length;
+          if (!_isTransientError(failure) || isLast) {
+            if (!withReconnectRetry || !_isTransientError(failure)) {
+              error = accountError(failure);
+            }
+            break;
+          }
+          await Future<void>.delayed(delays[attempt]);
+        }
+      }
+      pendingReward = await _repository.loadPending();
+    } finally {
+      syncingReward = false;
+      _notify();
+    }
+    if (confirmed != null && refreshAfter && !_disposed) {
+      await refresh();
+    }
+    return confirmed;
   }
 
   Future<bool> cancel(String redemptionId) async {

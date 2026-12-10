@@ -10,6 +10,7 @@ import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_page.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/brand_surfaces.dart';
+import '../../core/widgets/category_filter_bar.dart';
 import '../../core/widgets/state_message.dart';
 import '../../domain/entities/reward.dart';
 import '../common/confirm_local.dart';
@@ -140,20 +141,16 @@ class _RewardsBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final c in [null, ...RewardCategory.values])
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: ChoiceChip(
-                    label: Text(categoryLabel(c)),
-                    selected: vm.category == c,
-                    onSelected: (_) => vm.filter(c),
-                  ),
-                ),
-            ],
+        CategoryFilterBar(
+          items: [
+            for (final c in [null, ...RewardCategory.values])
+              CategoryFilterItem(id: c?.name, label: categoryLabel(c)),
+          ],
+          selectedId: vm.category?.name,
+          onSelected: (id) => vm.filter(
+            id == null
+                ? null
+                : RewardCategory.values.where((c) => c.name == id).firstOrNull,
           ),
         ),
         ListenableBuilder(

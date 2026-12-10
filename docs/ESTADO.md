@@ -1,5 +1,21 @@
 # Estado y siguiente turno
 
+## Observaciones Integrante 2 (`OBS-11`–`OBS-21`) · rama `codex/obs-i2-premios-canjes-autosync`
+
+Trabajo sobre `main` (`ac978e3`) siguiendo el flujo del Integrante 2 (módulo Premios, Canjes, «Mis canjes» y autosync de canjes pendientes), modularizado en `apps/mobile/lib/presentation/account/widgets/` y `apps/mobile/lib/core/widgets/category_filter_bar.dart` sin tocar las secciones del Integrante 1 (`_signOut`, banner offline, `_scan`, `_map`, `_recycling`, `_OutboxBanner`):
+
+- **Catálogo, íconos y filtros (`OBS-11`–`OBS-14`):** agregados `wallet.svg` y `pages.svg` en la misma familia SVG (`stroke-width="1.7"`) y mapeados en `WebIcon.assets`; `reward_category_icon.dart` asigna íconos diferenciados (billetera/Yape, celular/recargas, taza/cafetería, hojas/fotocopias, extensible a nuevas categorías); `RewardCard` ordena jerarquía visual e indica puntos faltantes/stock bajo; `CategoryFilterBar` añade indicadores laterales reactivos de desplazamiento horizontal (conectado y local); `supabase/seeds/optional_university_rewards.sql` deja catálogo universitario sugerido opcional sin alterar pruebas base.
+- **Confirmación, seguridad y contraste (`OBS-15`–`OBS-18`):** `RedemptionConfirmSheet` agrega instrucciones explícitas de entrega por categoría (corrigiendo también el copy heredado de Yape), protección contra doble/triple pulsación (`_decided` + `_redeeming`, cerrando `I3-16`) y reactividad en vivo a `ConnectionViewModel` al perder red con el modal abierto; `RedemptionSuccessSheet` y `RedemptionCodeSheet` corrigen el contraste roto en modo oscuro (`palette.onNotice` sobre `palette.notice`, ≥ 4.5:1) y añaden «Copiar código».
+- **«Mis canjes» y cancelación (`OBS-19`, `OBS-20`):** `RedemptionHistoryCard` oculta el código de 36 caracteres en la lista, muestra costo y fecha/hora local (`created_at`), ofrece «Ver código» y `RedemptionCancelSheet` advierte la anulación permanente del código y devolución de puntos antes de cancelar.
+- **Autosync de canjes pendientes (`OBS-21` / `I3-19`):** `ConnectedAccountViewModel.syncPendingReward` conectado a `_syncNow` confirma automáticamente `pendingReward` al recuperar Internet usando el mismo `operationId` idempotente con backoff corto, manteniendo «Reintentar» manual como respaldo.
+
+Validación ejecutada localmente:
+- `dart format --output=none --set-exit-if-changed lib test`: **aprobado** (173 archivos, 0 cambios).
+- `dart analyze lib test`: **aprobado** (`No issues found!`).
+- `flutter test --no-pub` sobre los 8 archivos del alcance (`connected_obs_i2_test.dart`, `web_icons_test.dart`, `experience_accessibility_test.dart`, `experience_flow_test.dart`, `layout_test.dart`, `connected_offline_sync_test.dart`, `connected_account_loading_test.dart`, `supabase_account_repository_test.dart`): **48/48 aprobadas** (incluyendo WCAG ≥ 4.5:1 claro/oscuro, saldo límite exacto y −1 punto, 320–800 dp hasta 2×, multi-tap y autosync al reconectar).
+- `python3 scripts/validar_contexto.py` y `git diff --check`: **aprobados**.
+- **Pendientes:** verificación manual en dispositivo físico Android (cierre visual de `I3-15`, `I3-16`, `I3-19`) y aprobación del owner para catálogo opcional o posibles excepciones no reembolsables en backend (`OBS-14`, `OBS-20`).
+
 ## C06 · recuperación, rediseño modal/QR y cierre funcional
 
 Actualización sobre `main` (`f8fc673`, donde ya estaban fusionados C04 y C06):
