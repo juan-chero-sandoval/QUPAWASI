@@ -36,6 +36,28 @@ construir la variante con login; no sustituye la validación del servidor.
 
 ## Variante transaccional C05
 
+Mejoras Integrante 2 (`OBS-11`–`OBS-21` en módulo Premios y Canjes):
+
+- **Entrega de premios y cancelación:** todos los canjes (incluyendo Yape y
+  recargas móviles) emiten un código de canje para presentar en el módulo
+  Q’UPA WASI; `RedemptionConfirmSheet` comunica esta regla explícitamente antes
+  de confirmar, bloquea doble pulsación y deshabilita el botón final en vivo al
+  perder conectividad (`ConnectionViewModel`). Antes de cancelar un canje
+  activo (`fulfilled = false` y `stock_reserved` presente), `RedemptionCancelSheet`
+  advierte que el código queda anulado permanentemente y que los EcoPuntos se
+  devuelven al saldo disponible.
+- **Comprobante, contraste y «Mis canjes»:** `RedemptionSuccessSheet` destaca
+  el premio y reserva el código extenso para `RedemptionCodeSheet` con par
+  `palette.onNotice` sobre `palette.notice` (contraste WCAG ≥ 4.5:1 en claro y
+  oscuro) y acción «Copiar código». «Mis canjes» (`RedemptionHistoryCard`) oculta
+  el código largo en la lista, muestra costo y fecha/hora local (`created_at`) y
+  ofrece «Ver código».
+- **Confirmación automática de canje pendiente:** `ConnectedAccountViewModel.syncPendingReward`
+  reintenta automáticamente `pendingReward` al recuperar Internet (`_syncNow` /
+  `_onConnectionChanged`) reutilizando el mismo `operationId` idempotente con
+  backoff corto ante errores transitorios y conservando el botón manual
+  «Reintentar» como respaldo.
+
 Cierre C06: el primer salto OAuth se comprueba en la app mediante GET HTTPS
 sin seguir redirecciones; solo se abre `accounts.google.com` por HTTPS con
 estado OAuth presente. El SDK crea PKCE y conserva su verificador en almacén

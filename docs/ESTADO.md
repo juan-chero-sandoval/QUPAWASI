@@ -1,20 +1,31 @@
 # Estado y siguiente turno
 
-## Observaciones Integrante 1 (`OBS-01`–`OBS-10`) · rama `codex/obs-i1-acceso-mapa-qr`
+## Integración en `main` — Observaciones Integrante 1 (`OBS-01`–`OBS-10`) e Integrante 2 (`OBS-11`–`OBS-21`)
 
-Trabajo en curso sobre `main` (`ac978e3`) siguiendo [el flujo del Integrante 1](../prps/OBS-INTEGRANTE-1.md), sin modificar las áreas asignadas al [Integrante 2](../prps/OBS-INTEGRANTE-2.md) (`_rewards`, `_redeem`, `pendingReward`):
+Ambas ramas (`codex/obs-i1-acceso-mapa-qr` y `codex/obs-i2-premios-canjes-autosync`) integradas en `main` preservando sus commits.
+
+### Observaciones Integrante 2 (`OBS-11`–`OBS-21`) · rama `codex/obs-i2-premios-canjes-autosync`
+
+Trabajo sobre `main` (`ac978e3`) siguiendo [el flujo del Integrante 2](../prps/OBS-INTEGRANTE-2.md) (módulo Premios, Canjes, «Mis canjes» y autosync de canjes pendientes), modularizado en `apps/mobile/lib/presentation/account/widgets/` y `apps/mobile/lib/core/widgets/category_filter_bar.dart`:
+
+- **Catálogo, íconos y filtros (`OBS-11`–`OBS-14`):** agregados `wallet.svg` y `pages.svg` en la misma familia SVG (`stroke-width="1.7"`) y mapeados en `WebIcon.assets`; `reward_category_icon.dart` asigna íconos diferenciados (billetera/Yape, celular/recargas, taza/cafetería, hojas/fotocopias, extensible a nuevas categorías); `RewardCard` ordena jerarquía visual e indica puntos faltantes/stock bajo; `CategoryFilterBar` añade indicadores laterales reactivos de desplazamiento horizontal (conectado y local); `supabase/seeds/optional_university_rewards.sql` deja catálogo universitario sugerido opcional sin alterar pruebas base.
+- **Confirmación, seguridad y contraste (`OBS-15`–`OBS-18`):** `RedemptionConfirmSheet` agrega instrucciones explícitas de entrega por categoría (corrigiendo también el copy heredado de Yape), protección contra doble/triple pulsación (`_decided` + `_redeeming`, cerrando `I3-16`) y reactividad en vivo a `ConnectionViewModel` al perder red con el modal abierto; `RedemptionSuccessSheet` y `RedemptionCodeSheet` corrigen el contraste roto en modo oscuro (`palette.onNotice` sobre `palette.notice`, ≥ 4.5:1) y añaden «Copiar código».
+- **«Mis canjes» y cancelación (`OBS-19`, `OBS-20`):** `RedemptionHistoryCard` oculta el código de 36 caracteres en la lista, muestra costo y fecha/hora local (`created_at`), ofrece «Ver código» y `RedemptionCancelSheet` advierte la anulación permanente del código y devolución de puntos antes de cancelar.
+- **Autosync de canjes pendientes (`OBS-21` / `I3-19`):** `ConnectedAccountViewModel.syncPendingReward` conectado a `_syncNow` confirma automáticamente `pendingReward` al recuperar Internet usando el mismo `operationId` idempotente con backoff corto, manteniendo «Reintentar» manual como respaldo.
+
+### Observaciones Integrante 1 (`OBS-01`–`OBS-10`) · rama `codex/obs-i1-acceso-mapa-qr`
+
+Trabajo sobre `main` (`ac978e3`) siguiendo [el flujo del Integrante 1](../prps/OBS-INTEGRANTE-1.md):
 
 - **Acceso y perfil (`OBS-01`–`OBS-03`):** confirmación modal `AppModalSheet` antes de cerrar sesión (con advertencia si está offline o con envíos en cola), aviso de Internet requerido para iniciar sesión y uso posterior offline en `ConnectedSignIn`, y simplificación del error de cuenta no institucional (`InstitutionalAccountPolicy`, `InstitutionalAccountGate`).
 - **Lenguaje offline (`OBS-04`):** reemplazados los textos técnicos (`SQLite`, `Modo local activo`, `Supabase`) en el banner offline global, pantalla sin caché, modales/toasts offline y `_OutboxBanner` por mensajes orientados al estudiante.
 - **Mapa (`OBS-05`, `OBS-06`):** `formatDistanceMeters` convierte automáticamente metros a kilómetros desde 1000 m (conectado y local) con validación geodésica Haversine; agregado `OfflineMapNotice` superpuesto dentro del área del mapa sin conexión.
 - **QR, materiales y backend (`OBS-07`–`OBS-10`):** nueva migración aditiva `supabase/migrations/20261210000100_mobile_qr_hardening.sql` (añadida a `scripts/preparar_sql_mobile.ps1`) con `_normalize_mobile_items` (`aluminum` → `can`), `already_claimed` en `preview_mobile_capture`, mensajes diferenciados de QR caducado/usado/inválido y reporte de segundos restantes ante cooldown; en Flutter se agregaron etiquetas en español (`material_format.dart`), aviso específico de QR ya registrado (`ERR-002`), separación de `actionError` con contador regresivo de cooldown (`ERR-003`), corrección de `preview` para no encolar `PostgrestException` como offline y script reproducible `supabase/tests/qa_expired_capture.sql` (`I2-17`).
 
-Validación ejecutada localmente:
-- `dart format --output=none --set-exit-if-changed lib test`: **aprobado** (169 archivos, 0 cambios).
-- `dart analyze lib test`: **aprobado** (`No issues found!`).
-- `flutter test --no-pub`: **254 pruebas en verde** (corrida completa 252/254 + corrección de 2 aserciones de test y re-ejecución 28/28 aprobada en los 6 archivos del alcance, incluyendo 8 nuevas pruebas en `connected_obs_i1_test.dart` y 1 nueva en `map_location_test.dart`).
-- `python3 scripts/validar_contexto.py` y `git diff --check`: **aprobados**.
-- **Pendientes / bloqueos reales:** `psql`/`pg_ctl` no está instalado en este host Linux (los contratos actualizados en `supabase/tests/mobile_contract_test.sql` quedan listos para ejecutarse con `scripts/validar_servidor_local.ps1` en un entorno con PostgreSQL 18), la migración alojada en Supabase sigue pendiente de sesión administrativa autorizada y la verificación manual en dispositivo Android físico sigue pendiente. Siguiente turno en paralelo/relevo: **Integrante 2 (`OBS-11`–`OBS-21`)**.
+### Validación integrada en `main`
+- `dart format --output=none --set-exit-if-changed lib test`, `dart analyze lib test`, `python3 scripts/validar_contexto.py` y `git diff --check`: **aprobados**.
+- Pruebas combinadas de ambos integrantes (`OBS-01`–`OBS-21`) y regresión verificadas en verde tras la fusión.
+- **Pendientes / bloqueos reales:** validación SQL con PostgreSQL 18 (`psql`/`pg_ctl` no instalado en este equipo Linux), despliegue administrativo de la migración en Supabase alojado y recorrido manual en dispositivo Android físico.
 
 ## C06 · recuperación, rediseño modal/QR y cierre funcional
 
