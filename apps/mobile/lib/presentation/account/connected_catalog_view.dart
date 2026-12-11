@@ -13,6 +13,8 @@ import '../../core/widgets/state_message.dart';
 import '../../domain/entities/remote_catalog.dart';
 import '../common/confirm_local.dart';
 import 'connected_catalog_view_model.dart';
+import 'widgets/reward_icon_options.dart';
+import 'widgets/reward_category_icon.dart';
 
 class ConnectedCatalogView extends StatefulWidget {
   const ConnectedCatalogView({super.key, required this.repository});
@@ -133,7 +135,7 @@ class _ConnectedCatalogViewState extends State<ConnectedCatalogView> {
                             IconBadge(
                               icon: isPoints
                                   ? Icons.location_on_outlined
-                                  : Icons.card_giftcard_outlined,
+                                  : rewardIconFor(item.values),
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
@@ -213,6 +215,7 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
   bool _filled = false;
   bool _enabled = true;
   String _category = '';
+  String _icon = 'gift';
   String? _validationError;
   bool get _point => widget.kind == RemoteCatalogKind.points;
 
@@ -244,6 +247,7 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
       _fields[field]!.text = values[field]?.toString() ?? '';
     }
     _enabled = values['enabled'] as bool? ?? true;
+    _icon = values['icon'] as String? ?? 'gift';
     final category = values['category_id'] as String?;
     _category = _vm.categories.containsKey(category) ? category! : '';
     _filled = true;
@@ -284,6 +288,7 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
           'lng': coordinate('lng'),
         } else ...{
           'title': _text('title'),
+          'icon': _icon,
           'detail': _text('detail'),
           'partner': _text('partner'),
           'cost': int.tryParse(_text('cost')) ?? -1,
@@ -416,6 +421,35 @@ class _ConnectedCatalogFormState extends State<ConnectedCatalogForm> {
                   _field('title', 'Nombre', required: true),
                   _field('detail', 'Descripción'),
                   _field('partner', 'Aliado'),
+                  DropdownButtonFormField<String>(
+                    initialValue: _icon,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Icono de recompensa',
+                    ),
+                    items: [
+                      if (!rewardIconOptions.containsKey(_icon))
+                        DropdownMenuItem(
+                          value: _icon,
+                          child: const Text('Icono actual'),
+                        ),
+                      for (final entry in rewardIconOptions.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Row(
+                            children: [
+                              WebIcon(entry.value.icon),
+                              const SizedBox(width: 12),
+                              Flexible(child: Text(entry.value.label)),
+                            ],
+                          ),
+                        ),
+                    ],
+                    onChanged: _vm.working
+                        ? null
+                        : (value) => setState(() => _icon = value ?? 'gift'),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
                   _field(
                     'cost',
                     'Costo en EcoPuntos',

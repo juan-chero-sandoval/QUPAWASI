@@ -88,7 +88,7 @@ class SupabaseAccountRepository {
     () async => await _client
         .from('rewards')
         .select(
-          'id,title,detail,partner,cost,stock,category_id,categories(name)',
+          'id,title,detail,partner,cost,stock,category_id,icon,categories(name)',
         )
         .eq('enabled', true)
         .order('title'),

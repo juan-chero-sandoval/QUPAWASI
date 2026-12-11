@@ -41,6 +41,12 @@ class RemoteCatalogInput {
         );
       }
     } else {
+      final icon = values['icon'];
+      if (icon != null &&
+          (icon is! String ||
+              !RegExp(r'^[a-z][a-z0-9_]{0,49}$').hasMatch(icon))) {
+        throw const FormatException('Icono inválido.');
+      }
       final cost = values['cost'];
       final stock = values['stock'];
       if (cost is! int ||

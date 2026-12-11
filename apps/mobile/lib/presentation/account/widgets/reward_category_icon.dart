@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'reward_icon_options.dart';
+
 /// Categorías semánticas reconocidas para asignar íconos uniformes e
 /// instrucciones claras de entrega en recompensas conectadas.
 enum RewardKind {
@@ -80,17 +82,22 @@ RewardKind rewardKindFor(Map<String, dynamic> reward) {
 }
 
 /// Devuelve el ícono de la familia SVG (`WebIcon.assets`) acorde a la categoría.
-IconData rewardIconFor(Map<String, dynamic> reward) =>
-    switch (rewardKindFor(reward)) {
-      RewardKind.yape => Icons.account_balance_wallet_outlined,
-      RewardKind.mobileTopUp => Icons.phone_android,
-      RewardKind.cafeteria => Icons.local_cafe_outlined,
-      RewardKind.photocopies => Icons.description_outlined,
-      RewardKind.stationery => Icons.menu_book,
-      RewardKind.transport => Icons.directions_bus_outlined,
-      RewardKind.discount => Icons.local_offer_outlined,
-      RewardKind.other => Icons.card_giftcard_outlined,
-    };
+IconData rewardIconFor(Map<String, dynamic> reward) {
+  final selected = reward['icon'];
+  if (selected != 'gift' && rewardIconOptions.containsKey(selected)) {
+    return rewardIconOptions[selected]!.icon;
+  }
+  return switch (rewardKindFor(reward)) {
+    RewardKind.yape => Icons.account_balance_wallet_outlined,
+    RewardKind.mobileTopUp => Icons.phone_android,
+    RewardKind.cafeteria => Icons.local_cafe_outlined,
+    RewardKind.photocopies => Icons.description_outlined,
+    RewardKind.stationery => Icons.menu_book,
+    RewardKind.transport => Icons.directions_bus_outlined,
+    RewardKind.discount => Icons.local_offer_outlined,
+    RewardKind.other => Icons.card_giftcard_outlined,
+  };
+}
 
 /// Instrucciones claras y honestas de entrega según el tipo de recompensa
 /// (OBS-15 / I3-15 / Mejora 06).

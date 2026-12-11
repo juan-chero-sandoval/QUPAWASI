@@ -88,6 +88,11 @@ class WebIcon extends Icon {
     Icons.light_mode: 'sun',
     Icons.notifications_outlined: 'bell',
     Icons.workspace_premium_outlined: 'award',
+    Icons.school_outlined: 'graduation',
+    Icons.restaurant_outlined: 'meal',
+    Icons.sports_soccer: 'sports',
+    Icons.shopping_bag_outlined: 'shopping',
+    Icons.favorite_border: 'heart',
   };
 
   @override

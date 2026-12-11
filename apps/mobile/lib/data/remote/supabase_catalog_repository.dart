@@ -27,7 +27,7 @@ class SupabaseCatalogRepository implements RemoteCatalogRepository {
       kind == RemoteCatalogKind.points ? 'recycle_points' : 'rewards';
   String _columns(RemoteCatalogKind kind) => kind == RemoteCatalogKind.points
       ? 'id,name,note,hours,lat,lng,enabled,mobile_revision'
-      : 'id,title,detail,partner,cost,stock,category_id,enabled,mobile_revision';
+      : 'id,title,detail,partner,cost,stock,category_id,icon,enabled,mobile_revision';
   RemoteCatalogItem _item(Map<String, dynamic> row) => RemoteCatalogItem(
     row['id'] as String,
     (row['mobile_revision'] as num).toInt(),

@@ -62,6 +62,50 @@ http.Response _jsonResponse(
 void main() {
   setUp(resetPreferencesStore);
 
+  test('catálogo de estudiante y admin recuperan el icono guardado', () async {
+    var reads = 0;
+    final client = _client((request) async {
+      if (request.url.path.endsWith('/profiles')) {
+        return _jsonResponse(request, 200, {'id': _account, 'role': 'admin'});
+      }
+      expect(
+        request.url.queryParameters['select']!.split(','),
+        contains('icon'),
+      );
+      reads++;
+      return http.Response(
+        jsonEncode([
+          {
+            'id': 'reward',
+            'title': 'Premio',
+            'icon': 'leaf',
+            'mobile_revision': 1,
+          },
+        ]),
+        200,
+        request: request,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.dispose);
+    await _signIn(client, _account);
+    expect(
+      (await SupabaseAccountRepository(
+        client,
+        _account,
+      ).rewards()).single['icon'],
+      'leaf',
+    );
+    expect(
+      (await SupabaseCatalogRepository(
+        client,
+        _account,
+      ).list(RemoteCatalogKind.rewards)).single.values['icon'],
+      'leaf',
+    );
+    expect(reads, 2);
+  });
+
   test(
     'estudiante no puede escribir catálogo aunque invoque el repositorio',
     () async {

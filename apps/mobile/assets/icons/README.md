@@ -1,5 +1,9 @@
 # Iconos de la web QUPAWASI
 
+Ampliación local (10/12/2026): `graduation`, `meal`, `sports`, `shopping` y
+`heart` son SVG dibujados para la app con el mismo viewBox y estilo de trazo;
+no se atribuyen al bundle web original.
+
 SVG originales extraídos, sin ejecutar JavaScript, de las funciones de iconos
 del módulo público `https://eco-smart-eta.vercel.app/assets/index-C3u1suev.js`.
 Se conserva geometría, viewBox 24 × 24, trazo 1.7 y terminaciones redondeadas.

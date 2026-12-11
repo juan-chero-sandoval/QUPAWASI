@@ -51,6 +51,39 @@ RemoteCatalogInput _point({String name = 'Tacho'}) =>
     });
 
 void main() {
+  testWidgets('editar icono guarda la elección y conserva los demás datos', (
+    tester,
+  ) async {
+    final repo = _Catalog();
+    repo.rows['icon-reward'] = const RemoteCatalogItem('icon-reward', 2, {
+      'title': 'Premio',
+      'enabled': true,
+      'cost': 25,
+      'stock': 3,
+      'icon': 'leaf',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConnectedCatalogForm(
+          repository: repo,
+          kind: RemoteCatalogKind.rewards,
+          id: 'icon-reward',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ecología'));
+    await tester.tap(find.text('Ecología'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Libros').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(repo.rows['icon-reward']!.values['icon'], 'book');
+    expect(repo.rows['icon-reward']!.values['cost'], 25);
+    expect(repo.rows['icon-reward']!.values['stock'], 3);
+  });
+
   test(
     'rechaza coordenadas parciales, infinitas y stock o costo inválidos',
     () {
