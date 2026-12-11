@@ -63,6 +63,7 @@ select public.test_reject($q$select * from public.preview_mobile_capture('200000
 
 \echo 'Admin contracts: authorization, idempotence, validation and history'
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+select set_config('request.jwt.claim.email','qa@example.invalid',false);
 select public.test_assert(not public.mobile_is_admin(),'non-institutional admin denied');
 select set_config('request.jwt.claim.email','admin-qa@alumnos.unp.edu.pe',false);
 select public.test_assert(public.mobile_is_admin(),'institutional admin allowed');
@@ -80,6 +81,11 @@ select public.test_assert((select mobile_revision from public.rewards where id='
 select public.test_reject($q$select public.mobile_admin_save_reward('bad-reward',null,'{"title":"x","enabled":true,"cost":0}')$q$,'P0001');
 select public.test_reject($q$select public.mobile_admin_save_reward('bad-reward',null,'{"title":"x","enabled":true,"cost":10,"stock":-1}')$q$,'P0001');
 select public.test_reject($q$select public.mobile_admin_save_reward('bad-reward',null,'{"title":"x","enabled":true,"cost":10,"category_id":"missing"}')$q$,'P0001');
+select public.mobile_admin_save_reward('icon-reward',null,'{"title":"Icono","enabled":true,"cost":10,"icon":"leaf"}');
+select public.test_assert((select icon from public.rewards where id='icon-reward')='leaf','admin saves reward icon');
+select public.mobile_admin_save_reward('icon-reward',1,'{"title":"Icono actualizado","enabled":true,"cost":10}');
+select public.test_assert((select icon from public.rewards where id='icon-reward')='leaf','legacy update preserves icon');
+select public.test_reject($q$select public.mobile_admin_save_reward('invalid-icon',null,'{"title":"Icono","enabled":true,"cost":10,"icon":"../invalid"}')$q$,'P0001');
 select public.test_assert(public.mobile_admin_delete_catalog('rewards','new-reward',1)='deleted','unused reward deleted');
 select public.test_assert(public.mobile_admin_delete_catalog('points','new-point',2)='deleted','unused point deleted');
 select public.test_assert(public.mobile_admin_delete_catalog('points','test-point',1)='disabled','used point keeps history');
