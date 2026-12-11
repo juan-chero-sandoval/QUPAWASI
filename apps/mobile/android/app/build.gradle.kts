@@ -19,7 +19,8 @@ if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = tr
 
 android {
     namespace = "pe.edu.unp.qupawasi"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 and AndroidX Core 1.19 require API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
