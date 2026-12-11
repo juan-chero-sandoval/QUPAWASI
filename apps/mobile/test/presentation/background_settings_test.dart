@@ -165,6 +165,35 @@ class _MinimalRepo extends SupabaseAccountRepository {
 }
 
 void main() {
+  test(
+    'horario persiste al reabrir y reprograma sin duplicar avisos',
+    () async {
+      resetPreferencesStore();
+      final scheduler = _SpyScheduler();
+      final vm = BackgroundSyncViewModel(
+        preferencesStore: BackgroundPreferencesStore(),
+        scheduler: scheduler,
+        notifications: _StubNotificationSink(),
+      );
+      addTearDown(vm.dispose);
+      await vm.load();
+      await vm.setStreakReminderEnabled(true);
+      final before = scheduler.streakCalls;
+      await vm.setStreakWindow(9, 11);
+      final reopened = await BackgroundPreferencesStore().loadPreferences();
+      expect(reopened.streakStartHour, 9);
+      expect(reopened.streakEndHour, 11);
+      expect(scheduler.streakCalls, before + 1);
+      expect(scheduler.cancelStreakCalls, greaterThan(0));
+      await vm.setStreakWindow(22, 23);
+      expect(vm.preferences.streakStartHour, 9);
+      expect(
+        (await BackgroundPreferencesStore().loadPreferences()).streakStartHour,
+        9,
+      );
+    },
+  );
+
   late SupabaseClient client;
 
   setUp(() {

@@ -23,21 +23,29 @@ class BackgroundPreferences {
     this.bgSyncEnabled = true,
     this.syncNotificationsEnabled = false,
     this.streakReminderEnabled = false,
+    this.streakStartHour = 18,
+    this.streakEndHour = 20,
   });
 
   final bool bgSyncEnabled;
   final bool syncNotificationsEnabled;
   final bool streakReminderEnabled;
+  final int streakStartHour;
+  final int streakEndHour;
 
   BackgroundPreferences copyWith({
     bool? bgSyncEnabled,
     bool? syncNotificationsEnabled,
     bool? streakReminderEnabled,
+    int? streakStartHour,
+    int? streakEndHour,
   }) => BackgroundPreferences(
     bgSyncEnabled: bgSyncEnabled ?? this.bgSyncEnabled,
     syncNotificationsEnabled:
         syncNotificationsEnabled ?? this.syncNotificationsEnabled,
     streakReminderEnabled: streakReminderEnabled ?? this.streakReminderEnabled,
+    streakStartHour: streakStartHour ?? this.streakStartHour,
+    streakEndHour: streakEndHour ?? this.streakEndHour,
   );
 }
 

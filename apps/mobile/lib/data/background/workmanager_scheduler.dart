@@ -5,6 +5,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../../domain/services/background_work_scheduler.dart';
 import 'background_dispatcher.dart';
+import '../preferences/background_preferences_store.dart';
 
 /// Adaptador Android/iOS sobre `workmanager` que implementa `SSB-01`..`SSB-05`
 /// sin colocar jamás secretos ni datos personales en `inputData` (`RNF-BG-09`).
@@ -97,12 +98,24 @@ class WorkmanagerScheduler extends BackgroundWorkScheduler {
     if (!_supported) return;
     await initialize();
     try {
-      // Evaluación puramente local cada 2 h; `StreakReminderEvaluator` restringe
-      // a la franja 18:00–20:59 y máximo 1 notificación por día calendario.
+      final prefs = await BackgroundPreferencesStore().loadPreferences();
+      final now = DateTime.now();
+      var first = DateTime(now.year, now.month, now.day, prefs.streakStartHour);
+      if (now.hour > prefs.streakEndHour) {
+        first = DateTime(
+          now.year,
+          now.month,
+          now.day + 1,
+          prefs.streakStartHour,
+        );
+      }
+      final delay = first.isAfter(now) ? first.difference(now) : Duration.zero;
+      // Solo caché local; el evaluador respeta la franja y un aviso diario.
       await Workmanager().registerPeriodicTask(
         BackgroundWorkScheduler.streakReminderTask,
         BackgroundWorkScheduler.streakReminderTask,
-        frequency: const Duration(hours: 2),
+        frequency: const Duration(minutes: 15),
+        initialDelay: delay,
         constraints: Constraints(requiresBatteryNotLow: true),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       );

@@ -13,6 +13,8 @@ class BackgroundPreferencesStore {
   static const bgSyncEnabledKey = 'qupawasi.v1.bg.syncEnabled';
   static const syncNotificationsKey = 'qupawasi.v1.bg.syncNotifications';
   static const streakReminderKey = 'qupawasi.v1.bg.streakReminder';
+  static const streakStartHourKey = 'qupawasi.v1.bg.streakStartHour';
+  static const streakEndHourKey = 'qupawasi.v1.bg.streakEndHour';
   static const lastRunAtKey = 'qupawasi.v1.bg.lastRunAt';
   static const lastOutcomeKey = 'qupawasi.v1.bg.lastOutcome';
   static const lastSyncedCountKey = 'qupawasi.v1.bg.lastSyncedCount';
@@ -24,7 +26,15 @@ class BackgroundPreferencesStore {
     final bgSync = await _prefs.getBool(bgSyncEnabledKey) ?? true;
     final syncNotif = await _prefs.getBool(syncNotificationsKey) ?? false;
     final streakRem = await _prefs.getBool(streakReminderKey) ?? false;
+    var start = await _prefs.getInt(streakStartHourKey) ?? 18;
+    var end = await _prefs.getInt(streakEndHourKey) ?? 20;
+    if (start < 8 || start > 20 || end < start || end > 20) {
+      start = 18;
+      end = 20;
+    }
     return BackgroundPreferences(
+      streakStartHour: start,
+      streakEndHour: end,
       bgSyncEnabled: bgSync,
       syncNotificationsEnabled: syncNotif,
       streakReminderEnabled: streakRem,
@@ -32,6 +42,13 @@ class BackgroundPreferencesStore {
   }
 
   Future<void> savePreferences(BackgroundPreferences preferences) async {
+    if (preferences.streakStartHour < 8 ||
+        preferences.streakEndHour > 20 ||
+        preferences.streakStartHour > preferences.streakEndHour) {
+      throw ArgumentError('Horario de recordatorio inválido');
+    }
+    await _prefs.setInt(streakStartHourKey, preferences.streakStartHour);
+    await _prefs.setInt(streakEndHourKey, preferences.streakEndHour);
     await _prefs.setBool(bgSyncEnabledKey, preferences.bgSyncEnabled);
     await _prefs.setBool(
       syncNotificationsKey,

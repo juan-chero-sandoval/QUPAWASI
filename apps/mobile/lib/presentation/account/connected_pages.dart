@@ -1409,6 +1409,27 @@ class _ConnectedPagesState extends State<ConnectedPages>
       ),
       if (profile['role'] == 'admin') ...[
         const SectionHeader(title: 'Administración'),
+        if (backgroundVm != null)
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              leading: const WebIcon(Icons.notifications_outlined),
+              title: const Text('Configurar recordatorios y sincronización'),
+              subtitle: const Text('Preferencias de este dispositivo'),
+              trailing: const WebIcon(Icons.chevron_right),
+              onTap: () => showAppModalSheet<void>(
+                context: context,
+                builder: (_) => AppModalSheet(
+                  title: 'Recordatorios y sincronización',
+                  child: AnimatedBuilder(
+                    animation: backgroundVm,
+                    builder: (_, _) =>
+                        BackgroundSettingsCard(viewModel: backgroundVm),
+                  ),
+                ),
+              ),
+            ),
+          ),
         AppCard(
           padding: EdgeInsets.zero,
           child: ListTile(

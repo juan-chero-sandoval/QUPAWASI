@@ -336,6 +336,8 @@ class StreakReminderRunner {
 
     final decision = evaluator.evaluate(
       enabled: prefs.streakReminderEnabled,
+      preferredStartHour: prefs.streakStartHour,
+      preferredEndHour: prefs.streakEndHour,
       nowLocal: _clock().toLocal(),
       streakDays: streakDays,
       lastReminderDate: status.lastStreakReminderDate,

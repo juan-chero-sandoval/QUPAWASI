@@ -38,6 +38,8 @@ class StreakReminderEvaluator {
 
   StreakReminderDecision evaluate({
     required bool enabled,
+    int? preferredStartHour,
+    int? preferredEndHour,
     required DateTime nowLocal,
     required int streakDays,
     String? lastReminderDate,
@@ -54,7 +56,13 @@ class StreakReminderEvaluator {
     }
 
     // Franja permitida: 18:00–20:59 (prohibido horario nocturno 21:00–07:59).
-    if (nowLocal.hour < startHour || nowLocal.hour > endHourInclusive) {
+    final start = preferredStartHour ?? startHour;
+    final end = preferredEndHour ?? endHourInclusive;
+    if (start < 8 ||
+        end > 20 ||
+        end < start ||
+        nowLocal.hour < start ||
+        nowLocal.hour > end) {
       return StreakReminderDecision(
         shouldNotify: false,
         todayKey: today,

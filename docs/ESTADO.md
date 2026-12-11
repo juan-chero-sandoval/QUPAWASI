@@ -1,5 +1,31 @@
 # Estado y siguiente turno
 
+## Iconos y administración configurable · 10/12/2026
+
+Implementadas 22 opciones de icono en recompensas, incluidos cinco SVG locales
+nuevos (educación, alimentación, deporte, compras y salud). La elección se
+recupera en catálogo administrativo y premios. Añadido acceso administrativo a
+preferencias de recordatorios/sincronización del dispositivo y franja horaria
+editable, persistida y usada por el runner. Mantiene deduplicación diaria,
+horario silencioso y comportamiento predeterminado de instalaciones anteriores.
+La migración incremental de iconos conserva seguridad y compatibilidad previa;
+probada en PostgreSQL local con fixture sintético. No aplicada en Supabase.
+Validación final: **280 pruebas**, análisis limpio, formato/contexto correctos
+y APK release conectado compilado con firma anterior verificada. Pendiente
+aplicar la migración incremental en Supabase y probar avisos reales en Android.
+
+## Compilación Android de `main` · 10/12/2026
+
+Descargado `origin/main` por avance directo hasta `5230364`. La validación local
+completó contexto documental, dependencias con lockfile, generación Drift,
+formato (194 archivos sin cambios), análisis limpio y **274 pruebas aprobadas**.
+El primer build release falló en `checkReleaseAarMetadata`: las dependencias
+de notificaciones/AndroidX requieren API 37 y Flutter configuraba API 36.
+Se fijó `compileSdk = 37`; la recompilación release conectada con Google nativo
+aprobó (258,6 s), con la misma firma release anterior. El APK incluye WorkManager,
+notificaciones y el permiso `POST_NOTIFICATIONS`. Ajuste incluido en `main`.
+Falta el recorrido manual en dispositivo; no se aplicaron migraciones alojadas.
+
 ## Servicios en segundo plano (`SSB-01`–`SSB-05`) · rama `codex/bg-servicios-segundo-plano`
 
 Implementación completa sobre `main` (`bf0696d`) de los requisitos funcionales

@@ -104,13 +104,83 @@ class BackgroundSettingsCard extends StatelessWidget {
           SwitchListTile(
             title: const Text('Recordatorio diario de racha'),
             subtitle: const Text(
-              'Un aviso entre 6:00 p. m. y 8:00 p. m. si aún no reciclas hoy.',
+              'Un aviso si aún no reciclas hoy y tienes una racha activa.',
             ),
             value: prefs.streakReminderEnabled,
             onChanged: viewModel.busy
                 ? null
                 : (value) =>
                       unawaited(viewModel.setStreakReminderEnabled(value)),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Horario en este dispositivo',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  key: ValueKey('start-${prefs.streakStartHour}'),
+                  initialValue: prefs.streakStartHour,
+                  decoration: const InputDecoration(labelText: 'Desde'),
+                  items: [
+                    for (var hour = 8; hour <= 20; hour++)
+                      DropdownMenuItem(
+                        value: hour,
+                        child: Text('${hour.toString().padLeft(2, '0')}:00'),
+                      ),
+                  ],
+                  onChanged: viewModel.busy
+                      ? null
+                      : (hour) {
+                          if (hour != null) {
+                            unawaited(
+                              viewModel.setStreakWindow(
+                                hour,
+                                prefs.streakEndHour < hour
+                                    ? hour
+                                    : prefs.streakEndHour,
+                              ),
+                            );
+                          }
+                        },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  key: ValueKey(
+                    'end-${prefs.streakStartHour}-${prefs.streakEndHour}',
+                  ),
+                  initialValue: prefs.streakEndHour,
+                  decoration: const InputDecoration(labelText: 'Hasta'),
+                  items: [
+                    for (var hour = prefs.streakStartHour; hour <= 20; hour++)
+                      DropdownMenuItem(
+                        value: hour,
+                        child: Text('${hour.toString().padLeft(2, '0')}:59'),
+                      ),
+                  ],
+                  onChanged: viewModel.busy
+                      ? null
+                      : (hour) {
+                          if (hour != null) {
+                            unawaited(
+                              viewModel.setStreakWindow(
+                                prefs.streakStartHour,
+                                hour,
+                              ),
+                            );
+                          }
+                        },
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Hora local aproximada. Android puede retrasar el aviso para ahorrar batería. Sin avisos entre las 21:00 y las 08:00.',
+                ),
+              ],
+            ),
           ),
           if (viewModel.notice case final message?)
             Padding(

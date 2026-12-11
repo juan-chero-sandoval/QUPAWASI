@@ -121,6 +121,36 @@ class BackgroundSyncViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> setStreakWindow(int start, int end) async {
+    if (busy || _disposed) return;
+    if (start < 8 || end > 20 || start > end) {
+      notice = 'Elige una franja entre las 08:00 y las 20:59.';
+      _notify();
+      return;
+    }
+    busy = true;
+    notice = null;
+    _notify();
+    try {
+      final next = preferences.copyWith(
+        streakStartHour: start,
+        streakEndHour: end,
+      );
+      await preferencesStore.savePreferences(next);
+      preferences = next;
+      if (next.streakReminderEnabled) {
+        await scheduler.cancelStreakReminder();
+        await scheduler.scheduleDailyStreakReminder();
+      }
+      notice = 'Horario guardado en este dispositivo.';
+    } catch (_) {
+      notice = 'No se pudo guardar el horario. Reintenta.';
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
   Future<void> _reconcileSchedules() async {
     await scheduler.scheduleWeeklyMaintenance();
     if (preferences.bgSyncEnabled) {

@@ -1,5 +1,25 @@
 # Arquitectura y contratos comunes
 
+## Iconos y horario de recordatorios · 10/12/2026
+
+La administración de recompensas permite seleccionar 22 opciones visuales y
+conserva la elección en `rewards.icon`; `gift` mantiene la detección por categoría.
+Los lectores de estudiante y administrador consultan `icon`. Las claves no
+reconocidas se muestran con el icono de categoría. La migración incremental
+`20261210000200_mobile_reward_icons.sql` amplía la RPC existente sin cambiar
+permisos, revisiones ni idempotencia. Clientes antiguos que omiten `icon`
+conservan el icono al editar; el alta conserva `gift` como predeterminado.
+
+Perfil y el acceso de Administración permiten ajustar una franja local de
+recordatorio entre 08:00 y 20:59. Las preferencias son del dispositivo, igual
+que los interruptores existentes; no son ajustes globales del servidor.
+Sin configuración nueva se mantiene 18:00–20:59. Se guarda en preferencias y
+el runner consulta ese horario en cada ejecución. Cambiar una franja activa
+cancela y reprograma la tarea, sin reiniciar el marcador del aviso ya emitido.
+WorkManager comprueba caché cada 15 minutos con restricción de batería; Android
+puede retrasarlo. Se conserva un aviso máximo diario, racha activa, ausencia
+de reciclaje confirmado o pendiente ese día y silencio entre 21:00 y 07:59.
+
 ## Servicios en segundo plano (`SSB-01`–`SSB-05`)
 
 Especificación completa en [Servicios en segundo plano](SERVICIOS_SEGUNDO_PLANO.md).
